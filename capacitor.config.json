@@ -1,0 +1,8 @@
+{
+  "appId": "com.tindahan.pos",
+  "appName": "TindahanPOS",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
