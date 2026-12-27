@@ -37,6 +37,10 @@ jobs:
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
+<<<<<<< HEAD
+=======
+            sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA" />\n    <application|' android/app/src/main/AndroidManifest.xml
+>>>>>>> 79cc9b6 (Refactor to modular tabs and add Owner PIN lock + 7-day JSON backup)
           fi
           npx cap sync android
 

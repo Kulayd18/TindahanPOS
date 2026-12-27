@@ -5,7 +5,7 @@ call npm run build
 if not exist "android" (
   call npx cap add android
 )
-powershell -Command "(Get-Content android\app\src\main\AndroidManifest.xml) -replace '<application', '<uses-permission android:name="android.permission.CAMERA" />`n    <application' | Set-Content android\app\src\main\AndroidManifest.xml"
+powershell -Command "$p='android\app\src\main\AndroidManifest.xml'; $c=Get-Content $p -Raw; if ($c -notmatch 'android\.permission\.CAMERA') { $c -replace '<application', '<uses-permission android:name=\"android.permission.CAMERA\" />`n    <application' | Set-Content $p }"
 call npx cap sync android
 cd android
 call gradlew.bat assembleDebug

@@ -1,607 +1,1644 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue } from 'react';
 import {
-  QrCode,
-  ShoppingCart,
+  ScanBarcode,
   Package,
   BarChart3,
   History,
-  Plus,
-  Minus,
-  Trash2,
-  Search,
-  ArrowUpDown,
-  Camera,
-  CameraOff,
-  Volume2,
-  VolumeX,
-  CheckCircle2,
+  Settings,
+  Sun,
+  Moon,
   AlertTriangle,
-  Edit3,
-  X,
-  Receipt,
-  TrendingUp,
-  Coins,
-  ShoppingBag,
-  Sparkles,
-  RotateCcw,
-  ScanLine
+  CheckCircle2,
 } from 'lucide-react';
+
+import PinModal from './components/modals/PinModal';
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell
-} from 'recharts';
+  DEFAULT_PIN_CONFIG,
+  loadPinConfig,
+  savePinConfig,
+  getLastBackupInfo,
+  exportBackupJsonFile,
+  importBackupJsonFile,
+} from './utils/ownerSafety';
 
-const INITIAL_PRODUCTS = [
-  { id: 'p1', barcode: '4800016644801', name: 'Lucky Me! Pancit Canton Original', category: 'Noodles', price: 16, cost: 13, stock: 28 },
-  { id: 'p2', barcode: '4800016644825', name: 'Lucky Me! Chilimansi', category: 'Noodles', price: 16, cost: 13, stock: 22 },
-  { id: 'p3', barcode: '4800361390814', name: 'Nescafe Classic 3-in-1 Twin Pack', category: 'Beverages', price: 15, cost: 12, stock: 40 },
-  { id: 'p4', barcode: '4800024446213', name: 'Coca-Cola Mismo 295ml', category: 'Beverages', price: 22, cost: 17, stock: 18 },
-  { id: 'p5', barcode: '4800194114516', name: 'Century Tuna Flakes in Oil 155g', category: 'Canned Goods', price: 38, cost: 32, stock: 14 },
-  { id: 'p6', barcode: '4800092110514', name: 'Argentina Corned Beef 150g', category: 'Canned Goods', price: 42, cost: 35, stock: 4 },
-  { id: 'p7', barcode: '4800049720121', name: 'Silver Swan Soy Sauce 200ml', category: 'Condiments', price: 14, cost: 11, stock: 19 },
-  { id: 'p8', barcode: '4800010075014', name: 'Bear Brand Fortified 33g', category: 'Beverages', price: 13, cost: 10.5, stock: 35 },
-  { id: 'p9', barcode: '4800611546760', name: 'Safeguard Pure White 60g', category: 'Toiletries', price: 24, cost: 19, stock: 3 },
-  { id: 'p10', barcode: '4800888141115', name: 'Surf Powder Blossom Fresh 65g', category: 'Household', price: 8, cost: 6, stock: 45 },
-  { id: 'p11', barcode: '4800016123016', name: 'SkyFlakes Crackers Single', category: 'Snacks', price: 9, cost: 7, stock: 30 },
-  { id: 'p12', barcode: '4807770270017', name: 'Mega Sardines Green 155g', category: 'Canned Goods', price: 26, cost: 21.5, stock: 5 }
-];
+import { checkForAppUpdate } from './utils/updateChecker.js';
+import {
+  DEFAULT_SETTINGS,
+  EMPTY_ANALYTICS,
+  MAX_BACKUP_BYTES,
+  SCAN_COOLDOWN_ANY_MS,
+  SCAN_COOLDOWN_SAME_MS,
+  STORAGE_KEYS,
+} from './constants/index.js';
+import { STARTER_PRODUCTS } from './constants/sampleData.js';
+import {
+  formatPHP,
+  formatQty,
+  getLocalDateISO,
+  getRecordUtangDate,
+  isUtangOverdue,
+  roundMoney,
+  roundQty,
+} from './utils/format.js';
+import {
+  safeReadArray,
+  safeReadJSON,
+  safeWriteJSON,
+  validateAndSanitizeBackup,
+} from './utils/storage.js';
+import { copyTextSafe, playScanBeep, triggerVibrate, warmAudioContext } from './utils/device.js';
+import {
+  buildBarcodeLookupMap,
+  findProductByBarcode,
+  lookupProductInMap,
+  normalizeBarcode,
+} from './utils/barcode.js';
+import {
+  computeTotalStock,
+  getEffectiveMinStock,
+  getLowestStockFlavor,
+  normalizeProduct,
+} from './utils/product.js';
+import {
+  applyCameraEnhancements,
+  cancelVideoFrame,
+  createProcessedCanvas,
+  decodeCanvasWithZXing,
+  extractLaserROICanvas,
+  getAllHtml5QrcodeFormats,
+  getFastNativeBarcodeDetector,
+  getNativeBarcodeDetector,
+  getSharedZxingAux,
+  loadHtml5Qrcode,
+  nudgeCameraFocus,
+  scheduleVideoFrame,
+} from './scanner/hybridScanner.js';
+import {
+  decode1DScanlinesFromCanvas,
+  decodeVertical1DFromCanvas,
+} from './scanner/laserDecoder.js';
+import { AppLogo } from './components/common/AppLogo.jsx';
+import { ConfirmModal } from './components/common/ConfirmModal.jsx';
+import { FlavorPickerModal } from './components/modals/FlavorPickerModal.jsx';
+import { RestockModal } from './components/modals/RestockModal.jsx';
+import { BarcodeLabelModal } from './components/modals/BarcodeLabelModal.jsx';
+import { ProductFormModal } from './components/modals/ProductFormModal.jsx';
+import { CheckoutModal } from './components/modals/CheckoutModal.jsx';
+import { ReceiptModal } from './components/modals/ReceiptModal.jsx';
+import { UtangPaymentModal } from './components/modals/UtangPaymentModal.jsx';
+import { BackupTextModal } from './components/modals/BackupTextModal.jsx';
+import { ScanTab } from './components/tabs/ScanTab.jsx';
+import { ProductsTab } from './components/tabs/ProductsTab.jsx';
+import { AnalyticsTab } from './components/tabs/AnalyticsTab.jsx';
+import { HistoryTab } from './components/tabs/HistoryTab.jsx';
+import { SettingsTab } from './components/tabs/SettingsTab.jsx';
 
-const UNREGISTERED_SAMPLES = [
-  { barcode: '4800016645105', name: 'Piattos Cheese 40g', category: 'Snacks', price: 18, cost: 14 },
-  { barcode: '4800194118880', name: 'Oishi Prawn Crackers 60g', category: 'Snacks', price: 16, cost: 12.5 },
-  { barcode: '4800049720992', name: 'Datu Puti Vinegar 200ml', category: 'Condiments', price: 12, cost: 9 }
-];
+// ============================================================================
+// MAIN APPLICATION COMPONENT
+// ============================================================================
 
-const CATEGORIES = ['All', 'Noodles', 'Beverages', 'Canned Goods', 'Snacks', 'Condiments', 'Toiletries', 'Household'];
-const PIE_COLORS = ['#10b981', '#0ea5e9', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
+export default function TindahanPOSApp() {
+  // Persistent Store State
+  const [darkMode, setDarkMode] = useState(() => {
+    const saved = safeReadJSON(STORAGE_KEYS.DARK_MODE, null);
+    if (typeof saved === 'boolean') return saved;
+    return false;
+  });
 
-function generateSeedSales() {
-  const now = Date.now();
-  const day = 86400000;
-  return [
-    {
-      id: 'TXN-1001',
-      timestamp: now - 6 * day,
-      items: [
-        { id: 'p1', name: 'Lucky Me! Pancit Canton Original', qty: 4, price: 16, cost: 13, category: 'Noodles' },
-        { id: 'p4', name: 'Coca-Cola Mismo 295ml', qty: 3, price: 22, cost: 17, category: 'Beverages' }
-      ],
-      total: 130,
-      profit: 27,
-      cashReceived: 150,
-      change: 20
-    },
-    {
-      id: 'TXN-1002',
-      timestamp: now - 4 * day,
-      items: [
-        { id: 'p5', name: 'Century Tuna Flakes in Oil 155g', qty: 3, price: 38, cost: 32, category: 'Canned Goods' },
-        { id: 'p3', name: 'Nescafe Classic 3-in-1 Twin Pack', qty: 6, price: 15, cost: 12, category: 'Beverages' }
-      ],
-      total: 204,
-      profit: 36,
-      cashReceived: 250,
-      change: 46
-    },
-    {
-      id: 'TXN-1003',
-      timestamp: now - 2 * day,
-      items: [
-        { id: 'p6', name: 'Argentina Corned Beef 150g', qty: 4, price: 42, cost: 35, category: 'Canned Goods' },
-        { id: 'p11', name: 'SkyFlakes Crackers Single', qty: 5, price: 9, cost: 7, category: 'Snacks' }
-      ],
-      total: 213,
-      profit: 38,
-      cashReceived: 220,
-      change: 7
-    },
-    {
-      id: 'TXN-1004',
-      timestamp: now - 3600000 * 3,
-      items: [
-        { id: 'p2', name: 'Lucky Me! Chilimansi', qty: 5, price: 16, cost: 13, category: 'Noodles' },
-        { id: 'p8', name: 'Bear Brand Fortified 33g', qty: 4, price: 13, cost: 10.5, category: 'Beverages' },
-        { id: 'p10', name: 'Surf Powder Blossom Fresh 65g', qty: 6, price: 8, cost: 6, category: 'Household' }
-      ],
-      total: 180,
-      profit: 37,
-      cashReceived: 200,
-      change: 20
-    }
-  ];
-}
+  const [settings, setSettings] = useState(() => ({
+    ...DEFAULT_SETTINGS,
+    ...safeReadJSON(STORAGE_KEYS.SETTINGS, {}),
+  }));
 
-export default function App() {
-  const [activeTab, setActiveTab] = useState('scan');
-  const [scanMode, setScanMode] = useState('sell'); // 'sell' | 'stock'
   const [products, setProducts] = useState(() => {
-    const saved = localStorage.getItem('tindahan_products_v2');
-    return saved ? JSON.parse(saved) : INITIAL_PRODUCTS;
+    const saved = safeReadArray(STORAGE_KEYS.PRODUCTS, null);
+    if (saved && saved.length > 0) {
+      return saved.map(normalizeProduct).filter(Boolean);
+    }
+    return STARTER_PRODUCTS;
   });
-  const [sales, setSales] = useState(() => {
-    const saved = localStorage.getItem('tindahan_sales_v2');
-    return saved ? JSON.parse(saved) : generateSeedSales();
-  });
+
+  const [sales, setSales] = useState(() => safeReadArray(STORAGE_KEYS.SALES, []));
+  const [utangList, setUtangList] = useState(() => safeReadArray(STORAGE_KEYS.UTANG, []));
+
+  // Navigation & Scanner Mode
+  const [activeTab, setActiveTab] = useState('scan'); // 'scan' | 'products' | 'analytics' | 'history' | 'settings'
+  const [pinConfig, setPinConfig] = useState(() => loadPinConfig());
+  // Starts UNLOCKED if PIN is OFF; starts LOCKED (Bantay Mode) if PIN is ON
+  const [isOwnerUnlocked, setIsOwnerUnlocked] = useState(() => !loadPinConfig().enabled);
+  const [pinModalMode, setPinModalMode] = useState(null); // null | 'setup' | 'unlock' | 'disable'
+  const [backupInfo, setBackupInfo] = useState(() => getLastBackupInfo());
+
+  // True when PIN lock is disabled OR owner entered the PIN
+  const isOwnerAllowed = !pinConfig.enabled || isOwnerUnlocked;
+
+  // Gentle 7-day backup reminder once on app open
+  useEffect(() => {
+    if (backupInfo.isOverdue) {
+      showToast(
+        backupInfo.lastBackupAt
+          ? `Reminder: Last backup was ${backupInfo.label}. Back up in Settings.`
+          : 'Reminder: Save a store backup in Settings to protect your data.',
+        'warn'
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSavePinConfig = (nextConfig) => {
+    const saved = savePinConfig(nextConfig);
+    setPinConfig(saved);
+    setIsOwnerUnlocked(true);
+    setPinModalMode(null);
+    showToast('Owner PIN enabled. Tap "Lock Now" to switch to Bantay Mode.', 'success');
+  };
+
+  const handleUnlockSuccess = (viaRecovery = false) => {
+    setIsOwnerUnlocked(true);
+    setPinModalMode(null);
+    showToast(
+      viaRecovery
+        ? 'Unlocked via recovery! You can now change or turn off your PIN in Settings.'
+        : 'Owner Mode unlocked.',
+      'success'
+    );
+  };
+
+  const handleDisablePin = () => {
+    const saved = savePinConfig(DEFAULT_PIN_CONFIG);
+    setPinConfig(saved);
+    setIsOwnerUnlocked(true);
+    setPinModalMode(null);
+    showToast('Owner PIN Lock turned OFF.', 'success');
+  };
+
+  const handleLockBantayMode = () => {
+    if (!pinConfig.enabled) return;
+    setIsOwnerUnlocked(false);
+    showToast('Bantay Mode ON — Profit, Cost & Settings are now locked.', 'info');
+  };
+
+  const handleExportBackupFile = async () => {
+    try {
+      const res = await exportBackupJsonFile();
+      if (res.cancelled) return;
+      setBackupInfo(res.backupInfo);
+      showToast(`Backup saved (${res.filename})`, 'success');
+    } catch (err) {
+      showToast(err?.message || 'Backup export failed.', 'error');
+    }
+  };
+
+  const handleImportBackupFile = async (file) => {
+    if (!file) return;
+    try {
+      const res = await importBackupJsonFile(file);
+      showToast(`Restored ${res.restoredKeys} store records. Reloading...`, 'success');
+      setTimeout(() => window.location.reload(), 800);
+    } catch (err) {
+      showToast(err?.message || 'Could not import backup file.', 'error');
+    }
+  };
+
+
+
+  const [scanMode, setScanMode] = useState('checkout'); // 'checkout' | 'restock'
+  const [historySubTab, setHistorySubTab] = useState('receipts'); // 'receipts' | 'utang'
+
+  // Cart & Restock Target
   const [cart, setCart] = useState([]);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [manualBarcodeInput, setManualBarcodeInput] = useState('');
+  const [restockTarget, setRestockTarget] = useState(null); // { productId, flavor }
+
+  // Camera Scanner State & Refs
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const [manualCode, setManualCode] = useState('');
-  const [toast, setToast] = useState(null);
+  const [usingNativeCam, setUsingNativeCam] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [camCaps, setCamCaps] = useState({ torchSupported: false, zoomSupported: false, minZoom: 1, maxZoom: 1 });
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [scanPassLabel, setScanPassLabel] = useState('Pass 1: Full Frame');
 
-  // Restock prompt state when scanning existing item in 'stock' mode
-  const [restockTarget, setRestockTarget] = useState(null);
+  const nativeVideoRef = useRef(null);
+  const nativeStreamRef = useRef(null);
+  const nativeRafRef = useRef(null);
+  const html5ScannerRef = useRef(null);
+  const zxingAuxRef = useRef(null);
+  const lastScanRef = useRef({ code: '', ts: 0, lastSeenTs: 0 });
+  const importFileRef = useRef(null);
 
-  // Checkout & Receipt states
-  const [showCheckout, setShowCheckout] = useState(false);
+  // Products Tab Filters
+  const [productSearch, setProductSearch] = useState('');
+  const [productCategory, setProductCategory] = useState('All');
+  const [productSort, setProductSort] = useState('name'); // 'name' | 'low_stock' | 'price_high'
+  const [productViewMode, setProductViewMode] = useState('list'); // 'list' | 'grid'
+
+  // Analytics Filters
+  const [analyticsRange, setAnalyticsRange] = useState('7d'); // 'today' | '7d' | '30d' | 'all'
+
+  // History & Utang Filters
+  const [historySearch, setHistorySearch] = useState('');
+  const [utangFilter, setUtangFilter] = useState('unpaid'); // 'unpaid' | 'overdue' | 'paid' | 'all'
+  const [expandedUtangId, setExpandedUtangId] = useState(null);
+
+  // Checkout & Receipts
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [checkoutMode, setCheckoutMode] = useState('cash'); // 'cash' | 'utang'
   const [cashTendered, setCashTendered] = useState('');
+  const [utangCustomerName, setUtangCustomerName] = useState('');
+  const [utangDownpayment, setUtangDownpayment] = useState('');
+  const [utangDate, setUtangDate] = useState(() => getLocalDateISO(0));
+  const [utangNote, setUtangNote] = useState('');
   const [completedReceipt, setCompletedReceipt] = useState(null);
+  const [selectedReceipt, setSelectedReceipt] = useState(null);
 
-  // Inventory filter & sort states
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [sortBy, setSortBy] = useState('name-asc');
+  // Other Modals
+  const [flavorPickerProduct, setFlavorPickerProduct] = useState(null);
+  const [restockModalState, setRestockModalState] = useState(null); // { product, flavor }
+  const [productFormState, setProductFormState] = useState({ open: false, editing: null, prefill: null });
 
-  // Product Form Modal state
-  const [productModal, setProductModal] = useState({ open: false, mode: 'add', item: null });
-  const [formState, setFormState] = useState({
-    barcode: '',
-    name: '',
-    category: 'Noodles',
-    price: '',
-    cost: '',
-    stock: ''
-  });
-  const [formScannerOpen, setFormScannerOpen] = useState(false);
+  const productFormOpenRef = useRef(false);
+  useEffect(() => {
+    productFormOpenRef.current = productFormState.open;
+  }, [productFormState.open]);
 
-  // QR Label Modal
-  const [qrModalProduct, setQrModalProduct] = useState(null);
+  const [labelProduct, setLabelProduct] = useState(null);
+  const [paymentModalRecord, setPaymentModalRecord] = useState(null);
+  const [showBackupPasteModal, setShowBackupPasteModal] = useState(false);
+  const [confirmState, setConfirmState] = useState(null);
+  
 
-  // Analytics period
-  const [analyticsPeriod, setAnalyticsPeriod] = useState('7d');
-
-  const scannerRef = useRef(null);
-  const lastScanRef = useRef({ code: '', time: 0 });
+  // Toast Notification
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const [availableUpdate, setAvailableUpdate] = useState(null);
 
   useEffect(() => {
-    localStorage.setItem('tindahan_products_v2', JSON.stringify(products));
-  }, [products]);
+    checkForAppUpdate().then((info) => {
+      if (info) setAvailableUpdate(info);
+    });
+  }, []);
+
+  const showToast = useCallback((message, tone = 'success') => {
+    setToast({ message, tone });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  // Debounced non-blocking localStorage persistence (flushes immediately if app is closed/backgrounded)
+  const latestStoreRef = useRef({ darkMode, settings, products, sales, utangList });
+  const dirtyKeysRef = useRef(new Set());
+  latestStoreRef.current = { darkMode, settings, products, sales, utangList };
+
+  const flushDirtyStorage = useCallback(() => {
+    if (dirtyKeysRef.current.size === 0) return;
+    const snap = latestStoreRef.current;
+    const map = {
+      [STORAGE_KEYS.DARK_MODE]: snap.darkMode,
+      [STORAGE_KEYS.SETTINGS]: snap.settings,
+      [STORAGE_KEYS.PRODUCTS]: snap.products,
+      [STORAGE_KEYS.SALES]: snap.sales,
+      [STORAGE_KEYS.UTANG]: snap.utangList,
+    };
+    dirtyKeysRef.current.forEach((key) => {
+      try {
+        safeWriteJSON(key, map[key]);
+      } catch {
+        // Ignore storage quota errors
+      }
+    });
+    dirtyKeysRef.current.clear();
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem('tindahan_sales_v2', JSON.stringify(sales));
-  }, [sales]);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushDirtyStorage();
+    };
+    window.addEventListener('pagehide', flushDirtyStorage);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      flushDirtyStorage();
+      window.removeEventListener('pagehide', flushDirtyStorage);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [flushDirtyStorage]);
 
-  const showNotification = (message, type = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 2600);
-  };
+  useEffect(() => {
+    dirtyKeysRef.current.add(STORAGE_KEYS.DARK_MODE);
+    const id = setTimeout(flushDirtyStorage, 250);
+    return () => clearTimeout(id);
+  }, [darkMode, flushDirtyStorage]);
 
-  const playBeep = (freq = 880) => {
-    if (!soundEnabled) return;
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.14);
-    } catch (_) {}
-    if (navigator.vibrate) navigator.vibrate(45);
-  };
+  useEffect(() => {
+    dirtyKeysRef.current.add(STORAGE_KEYS.SETTINGS);
+    const id = setTimeout(flushDirtyStorage, 250);
+    return () => clearTimeout(id);
+  }, [settings, flushDirtyStorage]);
 
-  const handleBarcodeScanned = (rawCode) => {
-    const code = String(rawCode || '').trim();
-    if (!code) return;
+  useEffect(() => {
+    dirtyKeysRef.current.add(STORAGE_KEYS.PRODUCTS);
+    const id = setTimeout(flushDirtyStorage, 250);
+    return () => clearTimeout(id);
+  }, [products, flushDirtyStorage]);
 
-    const now = Date.now();
-    if (lastScanRef.current.code === code && now - lastScanRef.current.time < 1300) {
+  useEffect(() => {
+    dirtyKeysRef.current.add(STORAGE_KEYS.SALES);
+    const id = setTimeout(flushDirtyStorage, 250);
+    return () => clearTimeout(id);
+  }, [sales, flushDirtyStorage]);
+
+  useEffect(() => {
+    dirtyKeysRef.current.add(STORAGE_KEYS.UTANG);
+    const id = setTimeout(flushDirtyStorage, 250);
+    return () => clearTimeout(id);
+  }, [utangList, flushDirtyStorage]);
+
+  // Pre-warm lightweight native detector only; ZXing script lazy-loads only when camera starts
+  useEffect(() => {
+    getNativeBarcodeDetector().catch(() => {});
+  }, []);
+
+
+
+  // Derived Global Values
+  const lowStockLimit = Math.max(1, Number(settings.lowStockThreshold) || 5);
+
+  const barcodeLookupMap = useMemo(() => buildBarcodeLookupMap(products), [products]);
+  const barcodeLookupMapRef = useRef(barcodeLookupMap);
+  useEffect(() => {
+    barcodeLookupMapRef.current = barcodeLookupMap;
+  }, [barcodeLookupMap]);
+
+  const cartTotal = useMemo(
+    () => Number(cart.reduce((sum, item) => sum + item.price * item.qty, 0).toFixed(2)),
+    [cart]
+  );
+
+  const cartItemCount = useMemo(() => cart.reduce((sum, item) => sum + item.qty, 0), [cart]);
+
+  const recentCustomers = useMemo(() => {
+    const names = [];
+    const seen = new Set();
+    utangList.forEach((u) => {
+      const n = String(u.customerName || '').trim();
+      const k = n.toLowerCase();
+      if (n && !seen.has(k)) {
+        seen.add(k);
+        names.push(n);
+      }
+    });
+    return names;
+  }, [utangList]);
+
+  const { totalUnpaidPautang, unpaidUtangCount, overdueUtangCount } = useMemo(() => {
+    let total = 0;
+    let unpaid = 0;
+    let overdue = 0;
+    for (let i = 0; i < utangList.length; i++) {
+      const u = utangList[i];
+      const bal = Number(u.balance) || 0;
+      if (u.status !== 'paid' && bal > 0) {
+        total += bal;
+        unpaid++;
+        if (isUtangOverdue(u)) overdue++;
+      }
+    }
+    return {
+      totalUnpaidPautang: Number(total.toFixed(2)),
+      unpaidUtangCount: unpaid,
+      overdueUtangCount: overdue,
+    };
+  }, [utangList]);
+
+
+
+
+  const lowStockProducts = useMemo(
+    () =>
+      products.filter((p) => {
+        const minL = getEffectiveMinStock(p, lowStockLimit);
+        return computeTotalStock(p) <= minL;
+      }),
+    [products, lowStockLimit]
+  );
+
+  // ==========================================================================
+  // CAMERA SCANNER STOP / START (INSTANT ZERO-DELAY TIERED ENGINE)
+  // ==========================================================================
+
+  const stopCameraScanner = useCallback(async () => {
+    if (nativeRafRef.current) {
+      cancelVideoFrame(nativeVideoRef.current, nativeRafRef.current);
+      nativeRafRef.current = null;
+    }
+    if (nativeStreamRef.current) {
+      try {
+        nativeStreamRef.current.getTracks().forEach((t) => t.stop());
+      } catch {
+        // Ignore
+      }
+      nativeStreamRef.current = null;
+    }
+    if (nativeVideoRef.current) {
+      try {
+        nativeVideoRef.current.srcObject = null;
+      } catch {
+        // Ignore
+      }
+    }
+    if (html5ScannerRef.current) {
+      try {
+        if (html5ScannerRef.current.isScanning) {
+          await html5ScannerRef.current.stop();
+        }
+        await html5ScannerRef.current.clear();
+      } catch {
+        // Ignore
+      }
+      html5ScannerRef.current = null;
+    }
+    setTorchOn(false);
+    setZoomLevel(1);
+    setUsingNativeCam(false);
+    setCameraActive(false);
+  }, []);
+
+  // Stop scanner cleanly when switching tabs away from Scan or unmounting
+  useEffect(() => {
+    if (activeTab !== 'scan' && cameraActive) {
+
+      // Stop main camera whenever Add/Edit Product modal opens so it can't overwrite the form or block modal Scan
+      useEffect(() => {
+        if (productFormState.open && cameraActive) {
+          stopCameraScanner();
+        }
+  }, [productFormState.open, cameraActive, stopCameraScanner]);
+
+      stopCameraScanner();
+    }
+  }, [activeTab, cameraActive, stopCameraScanner]);
+
+  useEffect(() => {
+    return () => {
+      stopCameraScanner();
+    };
+  }, [stopCameraScanner]);
+
+  // Add item to customer basket
+  const handleAddToCart = useCallback(
+    (product, flavor, qty = 1) => {
+      const fl = flavor || product.flavors?.[0] || 'Regular';
+      const flBarcode = product.flavorBarcodes?.[fl] || product.barcode || '';
+      const addQty = Math.max(1, Number(qty) || 1);
+
+      setCart((prev) => {
+        const idx = prev.findIndex(
+          (i) => i.productId === product.id && i.flavor === fl
+        );
+        if (idx >= 0) {
+          return prev.map((item, i) =>
+            i === idx ? { ...item, qty: item.qty + addQty } : item
+          );
+        }
+        return [
+          ...prev,
+          {
+            productId: product.id,
+            name: product.name,
+            flavor: fl,
+            barcode: flBarcode,
+            price: Number(product.price) || 0,
+            cost: Number(product.cost) || 0,
+            qty: addQty,
+          },
+        ];
+      });
+      setFlavorPickerProduct(null);
+      showToast(`Added ${product.name} (${fl}) ×${addQty}`);
+    },
+    [showToast]
+  );
+
+  // Process resolved barcode from camera or manual input
+  const handleResolvedScanRef = useRef(null);
+
+  const handleResolvedScan = useCallback(
+    (rawCode, bypassCooldown = false) => {
+      if (productFormOpenRef.current) return;
+      const cleaned = normalizeBarcode(rawCode);
+      if (!cleaned) return;
+      const now = Date.now();
+
+      // Instant Smart Anti-Bounce Cooldown:
+      // - Different barcode -> 0ms cooldown (scans immediately!)
+      // - Same barcode held in frame -> 900ms repeat guard (or instant reset after 200ms out of frame)
+      if (!bypassCooldown && lastScanRef.current.code === cleaned) {
+        lastScanRef.current.lastSeenTs = now;
+        if (now - lastScanRef.current.ts < 900) {
+          return;
+        }
+      }
+      lastScanRef.current = { code: cleaned, ts: now, lastSeenTs: now };
+
+      const match =
+        lookupProductInMap(barcodeLookupMapRef.current, cleaned) ||
+        findProductByBarcode(products, cleaned);
+      if (!match) {
+        stopCameraScanner();
+        playScanBeep(settings.beepEnabled, scanMode !== 'restock');
+        triggerVibrate(settings.vibrateEnabled, scanMode === 'restock' ? 45 : [40, 40, 40]);
+        showToast(
+          scanMode === 'restock'
+            ? `New barcode scanned: ${cleaned}`
+            : `Unregistered barcode: ${cleaned}`,
+          scanMode === 'restock' ? 'success' : 'warn'
+        );
+        setProductFormState({
+          open: true,
+          editing: null,
+          prefill: { barcode: cleaned },
+        });
+        return;
+      }
+
+      playScanBeep(settings.beepEnabled, false);
+      triggerVibrate(settings.vibrateEnabled, 45);
+
+      const { product, matchedFlavor } = match;
+      if (scanMode === 'checkout') {
+        handleAddToCart(product, matchedFlavor, 1);
+      } else {
+        const targetFlavor = matchedFlavor || getLowestStockFlavor(product);
+        setRestockTarget({ productId: product.id, flavor: targetFlavor });
+        showToast(`Selected ${product.name} — ${targetFlavor}`);
+      }
+    },
+    [
+      products,
+      scanMode,
+      settings.beepEnabled,
+      settings.vibrateEnabled,
+      handleAddToCart,
+      stopCameraScanner,
+      showToast,
+    ]
+  );
+
+  useEffect(() => {
+    handleResolvedScanRef.current = handleResolvedScan;
+  }, [handleResolvedScan]);
+
+  const startCameraScanner = useCallback(async () => {
+    setCameraError('');
+    warmAudioContext();
+    await stopCameraScanner();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError('Camera access is not available in this browser or WebView.');
       return;
     }
-    lastScanRef.current = { code, time: now };
 
-    const existing = products.find((p) => p.barcode === code);
+    const [fastDetector, fullDetector] = await Promise.all([
+      getFastNativeBarcodeDetector(),
+      getNativeBarcodeDetector(),
+    ]);
+    const primaryDetector = fastDetector || fullDetector;
 
-    if (scanMode === 'sell') {
-      if (!existing) {
-        playBeep(320);
-        showNotification(`Barcode ${code} not found. Switch to Add/Restock mode to register it.`, 'error');
-        return;
+    // Fast 720p@30fps constraints for instant autofocus lock and crisp low-light exposure
+    const constraintsList = [
+      {
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, min: 24 },
+        },
+        audio: false,
+      },
+      {
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      },
+      { video: { facingMode: 'environment' }, audio: false },
+      { video: true, audio: false },
+    ];
+
+    let stream = null;
+    for (const constraints of constraintsList) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        break;
+      } catch {
+        // Try fallback constraint
       }
-      if (existing.stock <= 0) {
-        playBeep(320);
-        showNotification(`${existing.name} is out of stock!`, 'error');
-        return;
+    }
+
+    if (stream) {
+      nativeStreamRef.current = stream;
+      setUsingNativeCam(true);
+      setCameraActive(true);
+
+      const video = nativeVideoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        video.setAttribute('playsinline', 'true');
+        video.muted = true;
+        try {
+          await video.play();
+        } catch {
+          // Autoplay will settle shortly
+        }
       }
-      addToCart(existing);
-      playBeep(920);
-      showNotification(`Added ${existing.name} (₱${existing.price})`);
-    } else {
-      // Add / Restock Mode
-      if (existing) {
-        playBeep(740);
-        setRestockTarget(existing);
-        showNotification(`Found ${existing.name} — choose restock quantity`);
-      } else {
-        playBeep(1040);
-        const sample = UNREGISTERED_SAMPLES.find((s) => s.barcode === code);
-        setFormState({
-          barcode: code,
-          name: sample ? sample.name : '',
-          category: sample ? sample.category : 'Snacks',
-          price: sample ? String(sample.price) : '',
-          cost: sample ? String(sample.cost) : '',
-          stock: '12'
-        });
-        setProductModal({ open: true, mode: 'add', item: null });
-        showNotification(`New barcode ${code}! Fill product details.`);
+
+      // Apply camera enhancements concurrently without blocking scanLoop startup
+      const track = stream.getVideoTracks?.()[0];
+      if (track) {
+        applyCameraEnhancements(track)
+          .then((caps) => {
+            if (nativeStreamRef.current === stream) setCamCaps(caps);
+          })
+          .catch(() => {});
       }
+
+      // Background ZXing pre-init for non-blocking Tier 2 assist
+      getSharedZxingAux()
+        .then((inst) => {
+          if (inst) zxingAuxRef.current = inst;
+        })
+        .catch(() => {});
+
+      const passLabels = [
+        'Instant Native + Laser 1D',
+        'Night & Color-Ink Boost',
+        'Inverted Dark-Pack',
+        '90° Vertical ROI',
+        'Anti-Glare Adaptive',
+      ];
+      const laserCanvas = document.createElement('canvas');
+      const scratchCanvas = document.createElement('canvas');
+      const zxingCanvas = document.createElement('canvas');
+      let inFlight = false;
+      let frameMod = 0;
+      let zxingBusy = false;
+      let lastLabelUpdate = 0;
+      let currentPassLabel = '';
+
+      const updatePassLabel = (nextLabel, now) => {
+        if (nextLabel === currentPassLabel || now - lastLabelUpdate < 650) return;
+        currentPassLabel = nextLabel;
+        lastLabelUpdate = now;
+        setScanPassLabel(nextLabel);
+      };
+
+      const fireZxing = (src) => {
+        if (zxingBusy || !zxingAuxRef.current || !src) return;
+        zxingBusy = true;
+        if (zxingCanvas.width !== src.width) zxingCanvas.width = src.width;
+        if (zxingCanvas.height !== src.height) zxingCanvas.height = src.height;
+        const zCtx = zxingCanvas.getContext('2d');
+        if (zCtx) zCtx.drawImage(src, 0, 0);
+        decodeCanvasWithZXing(zxingCanvas, zxingAuxRef.current)
+          .then((text) => {
+            if (text && nativeStreamRef.current === stream) {
+              handleResolvedScanRef.current?.(text);
+            }
+          })
+          .finally(() => {
+            zxingBusy = false;
+          });
+      };
+
+      const scanLoop = (now) => {
+        if (nativeStreamRef.current !== stream) return;
+        const v = nativeVideoRef.current;
+        nativeRafRef.current = scheduleVideoFrame(v, scanLoop);
+
+        // Reset repeat guard immediately once barcode leaves frame for 200ms
+        if (lastScanRef.current.code && Date.now() - lastScanRef.current.lastSeenTs > 200) {
+          lastScanRef.current.code = '';
+        }
+
+        if (inFlight || !v || v.readyState < 2 || !v.videoWidth) return;
+        inFlight = true;
+
+        (async () => {
+          try {
+            // PARALLEL TIER 0 (Fast Retail Native) + TIER 1 (Zero-Alloc Laser 1D)
+            const nativePromise = primaryDetector
+              ? primaryDetector.detect(v).catch(() => null)
+              : null;
+
+            const laserRoi = extractLaserROICanvas(v, laserCanvas);
+            if (laserRoi) {
+              const code1D = decode1DScanlinesFromCanvas(laserRoi, false);
+              if (code1D) {
+                updatePassLabel(passLabels[0], now);
+                handleResolvedScanRef.current?.(code1D);
+                return;
+              }
+            }
+
+            if (nativePromise) {
+              const directResults = await nativePromise;
+              if (directResults && directResults.length > 0 && directResults[0].rawValue) {
+                updatePassLabel(passLabels[0], now);
+                handleResolvedScanRef.current?.(directResults[0].rawValue);
+                return;
+              }
+            } else if (laserRoi) {
+              // On browsers without BarcodeDetector, keep ZXing fed on clean ROI
+              fireZxing(laserRoi);
+            }
+
+            // TIER 2: Staggered 1-pass-per-missed-frame enhancement (keeps 30fps locked)
+            const mod = frameMod & 3;
+            frameMod++;
+            updatePassLabel(passLabels[mod + 1], now);
+
+            if (mod === 0) {
+              // Zoomed Center ROI native pass in parallel with Night/Color-Ink Boost
+              const roiNativePromise =
+                primaryDetector && laserRoi
+                  ? primaryDetector.detect(laserRoi).catch(() => null)
+                  : null;
+              const target = createProcessedCanvas(v, 2, scratchCanvas);
+              if (target) {
+                const c1d = decode1DScanlinesFromCanvas(target, false);
+                if (c1d) {
+                  handleResolvedScanRef.current?.(c1d);
+                  return;
+                }
+              }
+              if (roiNativePromise) {
+                const roiRes = await roiNativePromise;
+                if (roiRes && roiRes.length > 0 && roiRes[0].rawValue) {
+                  handleResolvedScanRef.current?.(roiRes[0].rawValue);
+                  return;
+                }
+              }
+              if (target && primaryDetector) {
+                const res = await primaryDetector.detect(target);
+                if (res && res.length > 0 && res[0].rawValue) {
+                  handleResolvedScanRef.current?.(res[0].rawValue);
+                  return;
+                }
+              }
+            } else if (mod === 1) {
+              // Inverted dark-pack pass (parallel native + inverted laser 1D)
+              const target = createProcessedCanvas(v, 3, scratchCanvas);
+              if (target) {
+                const invNativePromise = primaryDetector
+                  ? primaryDetector.detect(target).catch(() => null)
+                  : null;
+                const c1d = decode1DScanlinesFromCanvas(target, true);
+                if (c1d) {
+                  handleResolvedScanRef.current?.(c1d);
+                  return;
+                }
+                if (invNativePromise) {
+                  const res = await invNativePromise;
+                  if (res && res.length > 0 && res[0].rawValue) {
+                    handleResolvedScanRef.current?.(res[0].rawValue);
+                    return;
+                  }
+                }
+              }
+            } else if (mod === 2) {
+              // Full 640px 90° rotated vertical ROI (parallel native + horizontal laser 1D)
+              const target = createProcessedCanvas(v, 4, scratchCanvas);
+              if (target) {
+                const rotNativePromise = primaryDetector
+                  ? primaryDetector.detect(target).catch(() => null)
+                  : null;
+                const vCode = decode1DScanlinesFromCanvas(target, false);
+                if (vCode) {
+                  handleResolvedScanRef.current?.(vCode);
+                  return;
+                }
+                if (rotNativePromise) {
+                  const res = await rotNativePromise;
+                  if (res && res.length > 0 && res[0].rawValue) {
+                    handleResolvedScanRef.current?.(res[0].rawValue);
+                    return;
+                  }
+                }
+              }
+            } else {
+              // Anti-glare local adaptive binarization + all-15-format fallback + non-blocking ZXing
+              const fullNativePromise =
+                fullDetector && fullDetector !== primaryDetector
+                  ? fullDetector.detect(v).catch(() => null)
+                  : null;
+              const target = createProcessedCanvas(v, 5, scratchCanvas);
+              if (target && primaryDetector) {
+                const res = await primaryDetector.detect(target);
+                if (res && res.length > 0 && res[0].rawValue) {
+                  handleResolvedScanRef.current?.(res[0].rawValue);
+                  return;
+                }
+              }
+              if (fullNativePromise) {
+                const fullRes = await fullNativePromise;
+                if (fullRes && fullRes.length > 0 && fullRes[0].rawValue) {
+                  handleResolvedScanRef.current?.(fullRes[0].rawValue);
+                  return;
+                }
+              }
+              if (target) fireZxing(target);
+            }
+          } catch {
+            // Skip single frame error silently
+          } finally {
+            inFlight = false;
+          }
+        })();
+      };
+
+      nativeRafRef.current = scheduleVideoFrame(nativeVideoRef.current, scanLoop);
+      return;
+    }
+
+    // Fallback: Live Html5Qrcode / ZXing engine (all 17 formats, high FPS)
+    const mod = await loadHtml5Qrcode();
+    const H5 = mod?.Html5Qrcode;
+    if (!H5) {
+      setCameraError(
+        'Could not start camera scanner. Allow Camera permission or use manual barcode entry below.'
+      );
+      return;
+    }
+
+    try {
+      setUsingNativeCam(false);
+      setCameraActive(true);
+      const scanner = new H5('html5-pos-scanner', {
+        formatsToSupport: getAllHtml5QrcodeFormats(mod),
+        verbose: false,
+      });
+      html5ScannerRef.current = scanner;
+      setScanPassLabel('ZXing Multi-Format');
+      await scanner.start(
+        { facingMode: 'environment' },
+        { fps: 24, disableFlip: false },
+        (decodedText) => {
+          handleResolvedScanRef.current?.(decodedText);
+        },
+        () => {}
+      );
+    } catch (err) {
+      setCameraActive(false);
+      setCameraError(
+        err?.message || 'Camera permission denied. Enable Camera access in Android Settings.'
+      );
+    }
+  }, [stopCameraScanner]);
+
+  const handleToggleTorch = async () => {
+    const track = nativeStreamRef.current?.getVideoTracks?.()[0];
+    if (!track || !camCaps.torchSupported) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] });
+      setTorchOn(next);
+    } catch {
+      showToast('Flashlight unavailable on this camera', 'warn');
     }
   };
 
-  // Camera Scanner lifecycle
-  useEffect(() => {
-    let html5Qr = null;
-    let isMounted = true;
-
-    const startScanner = async () => {
-      if (!cameraActive || activeTab !== 'scan') return;
-      setCameraError('');
-      try {
-        const { Html5Qrcode } = await import('html5-qrcode');
-        if (!isMounted) return;
-        html5Qr = new Html5Qrcode('tindahan-qr-reader');
-        scannerRef.current = html5Qr;
-        await html5Qr.start(
-          { facingMode: 'environment' },
-          { fps: 12, qrbox: { width: 240, height: 160 } },
-          (decodedText) => {
-            handleBarcodeScanned(decodedText);
-          },
-          () => {}
-        );
-      } catch (err) {
-        if (isMounted) {
-          setCameraError('Camera unavailable or permission denied. Use Quick Scan or manual barcode below.');
-          setCameraActive(false);
-        }
-      }
-    };
-
-    startScanner();
-
-    return () => {
-      isMounted = false;
-      if (scannerRef.current) {
-        scannerRef.current
-          .stop()
-          .then(() => scannerRef.current.clear())
-          .catch(() => {});
-        scannerRef.current = null;
-      }
-    };
-  }, [cameraActive, activeTab, scanMode, products]);
-
-  // In-Form Scanner lifecycle
-  useEffect(() => {
-    let formQr = null;
-    let active = true;
-
-    const startFormScanner = async () => {
-      if (!formScannerOpen) return;
-      try {
-        const { Html5Qrcode } = await import('html5-qrcode');
-        if (!active) return;
-        formQr = new Html5Qrcode('form-qr-reader');
-        await formQr.start(
-          { facingMode: 'environment' },
-          { fps: 12, qrbox: { width: 220, height: 140 } },
-          (decodedText) => {
-            playBeep(980);
-            setFormState((prev) => ({ ...prev, barcode: decodedText }));
-            setFormScannerOpen(false);
-            showNotification(`Captured barcode: ${decodedText}`);
-          },
-          () => {}
-        );
-      } catch (_) {
-        setFormScannerOpen(false);
-        showNotification('Camera permission denied. Enter barcode manually.', 'error');
-      }
-    };
-
-    startFormScanner();
-    return () => {
-      active = false;
-      if (formQr) {
-        formQr.stop().then(() => formQr.clear()).catch(() => {});
-      }
-    };
-  }, [formScannerOpen]);
-
-  const addToCart = (product) => {
-    setCart((prev) => {
-      const found = prev.find((item) => item.id === product.id);
-      if (found) {
-        if (found.qty >= product.stock) {
-          showNotification(`Only ${product.stock} left in stock`, 'error');
-          return prev;
-        }
-        return prev.map((item) => (item.id === product.id ? { ...item, qty: item.qty + 1 } : item));
-      }
-      return [...prev, { ...product, qty: 1 }];
-    });
+  const handleCycleZoom = async () => {
+    const track = nativeStreamRef.current?.getVideoTracks?.()[0];
+    if (!track || !camCaps.zoomSupported) return;
+    const next = zoomLevel < 1.5 ? Math.min(2, camCaps.maxZoom) : zoomLevel < 2.2 ? camCaps.maxZoom : 1;
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: next }] });
+      setZoomLevel(next);
+    } catch {
+      // Ignore zoom constraint error
+    }
   };
 
-  const updateCartQty = (id, delta) => {
+  // ==========================================================================
+  // CART, CHECKOUT, RESTOCK & CRUD HANDLERS
+  // ==========================================================================
+
+  const handleUpdateCartQty = (idx, delta) => {
     setCart((prev) =>
       prev
-        .map((item) => {
-          if (item.id !== id) return item;
-          const prod = products.find((p) => p.id === id);
-          const maxStock = prod ? prod.stock : 999;
-          const nextQty = item.qty + delta;
-          if (nextQty > maxStock) {
-            showNotification(`Max stock reached (${maxStock})`, 'error');
-            return item;
-          }
-          return { ...item, qty: nextQty };
-        })
+        .map((item, i) => (i === idx ? { ...item, qty: item.qty + delta } : item))
         .filter((item) => item.qty > 0)
     );
   };
 
-  const cartTotal = useMemo(() => cart.reduce((sum, item) => sum + item.price * item.qty, 0), [cart]);
-  const cartItemsCount = useMemo(() => cart.reduce((sum, item) => sum + item.qty, 0), [cart]);
+  const handleRemoveCartItem = (idx) => {
+    setCart((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const requestClearCart = () => {
+    if (cart.length === 0) return;
+    setConfirmState({
+      title: 'Clear Customer Basket?',
+      message: `Remove all ${cartItemCount} items currently in the basket?`,
+      confirmLabel: 'Clear Basket',
+      tone: 'danger',
+      onConfirm: () => {
+        setCart([]);
+        setConfirmState(null);
+        showToast('Basket cleared');
+      },
+    });
+  };
 
   const handleCompleteSale = () => {
-    const cash = parseFloat(cashTendered) || 0;
-    if (cash < cartTotal) {
-      showNotification('Insufficient cash tendered', 'error');
+    if (cart.length === 0) return;
+    const isUtangCheckout = checkoutMode === 'utang';
+    const cleanCustomer = utangCustomerName.trim();
+    if (isUtangCheckout && !cleanCustomer) {
+      showToast('Please enter the customer name for Utang', 'warn');
       return;
     }
 
-    const totalProfit = cart.reduce((sum, item) => sum + (item.price - item.cost) * item.qty, 0);
-    const txn = {
-      id: `TXN-${Math.floor(1000 + Math.random() * 9000)}`,
-      timestamp: Date.now(),
-      items: cart.map(({ id, name, qty, price, cost, category }) => ({ id, name, qty, price, cost, category })),
+    const rawDownpayment = isUtangCheckout
+      ? Math.min(cartTotal, Math.max(0, Number(utangDownpayment) || 0))
+      : 0;
+    const tenderedNum = Math.max(0, Number(cashTendered) || 0);
+    if (!isUtangCheckout && tenderedNum < cartTotal) {
+      showToast('Cash received is less than total due', 'warn');
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const txId = `TX-${String(Date.now()).slice(-6)}`;
+    const utangId = isUtangCheckout ? `UT-${String(Date.now()).slice(-6)}` : null;
+    const selectedUtangDate = isUtangCheckout ? utangDate || getLocalDateISO(0) : '';
+    const remainingBalance = isUtangCheckout
+      ? Math.max(0, Number((cartTotal - rawDownpayment).toFixed(2)))
+      : 0;
+
+    const saleItems = cart.map((item) => ({
+      productId: item.productId,
+      name: item.name,
+      flavor: item.flavor,
+      barcode: item.barcode,
+      price: item.price,
+      cost: item.cost,
+      qty: item.qty,
+    }));
+
+    const profit = Number(
+      saleItems
+        .reduce((sum, item) => sum + (item.price - item.cost) * item.qty, 0)
+        .toFixed(2)
+    );
+
+    const newTx = {
+      id: txId,
+      createdAt: nowIso,
+      items: saleItems,
       total: cartTotal,
-      profit: Number(totalProfit.toFixed(2)),
-      cashReceived: cash,
-      change: Number((cash - cartTotal).toFixed(2))
+      profit,
+      paymentMethod: isUtangCheckout ? 'utang' : 'cash',
+      cashTendered: isUtangCheckout ? rawDownpayment : tenderedNum,
+      change: isUtangCheckout
+        ? 0
+        : Math.max(0, Number((tenderedNum - cartTotal).toFixed(2))),
+      ...(isUtangCheckout
+        ? {
+            utangId,
+            customerName: cleanCustomer,
+            paidAmount: rawDownpayment,
+            utangBalance: remainingBalance,
+            utangDate: selectedUtangDate,
+            utangNote: utangNote.trim(),
+          }
+        : {}),
     };
 
-    // Deduct stock
+    // Deduct exact per-flavor stock and resync unified total stock
     setProducts((prev) =>
       prev.map((p) => {
-        const sold = cart.find((c) => c.id === p.id);
-        return sold ? { ...p, stock: Math.max(0, p.stock - sold.qty) } : p;
+        const matchingItems = saleItems.filter((i) => i.productId === p.id);
+        if (matchingItems.length === 0) return p;
+        const nextFlavorStocks = { ...(p.flavorStocks || {}) };
+        matchingItems.forEach((mi) => {
+          const fl = mi.flavor || p.flavors?.[0] || 'Regular';
+          const prevStock = Number(nextFlavorStocks[fl] ?? 0);
+          nextFlavorStocks[fl] = Math.max(0, prevStock - mi.qty);
+        });
+        const nextTotal = (p.flavors || ['Regular']).reduce(
+          (sum, fl) => sum + Math.max(0, Number(nextFlavorStocks[fl] ?? 0)),
+          0
+        );
+        return { ...p, flavorStocks: nextFlavorStocks, stock: nextTotal };
       })
     );
 
-    setSales((prev) => [txn, ...prev]);
+    if (isUtangCheckout) {
+      const newUtangRecord = {
+        id: utangId,
+        saleId: txId,
+        customerName: cleanCustomer,
+        note: utangNote.trim(),
+        utangDate: selectedUtangDate,
+        createdAt: nowIso,
+        items: saleItems,
+        totalAmount: cartTotal,
+        paidAmount: rawDownpayment,
+        balance: remainingBalance,
+        status: remainingBalance <= 0 ? 'paid' : 'unpaid',
+        payments:
+          rawDownpayment > 0
+            ? [
+                {
+                  id: `PAY-${Date.now()}`,
+                  amount: rawDownpayment,
+                  date: nowIso,
+                  note: 'Initial downpayment',
+                },
+              ]
+            : [],
+      };
+      setUtangList((prev) => [newUtangRecord, ...prev]);
+    }
+
+    setSales((prev) => [newTx, ...prev]);
     setCart([]);
-    setShowCheckout(false);
+    setShowCheckoutModal(false);
+    setCheckoutMode('cash');
     setCashTendered('');
-    setCompletedReceipt(txn);
-    playBeep(1100);
+    setUtangCustomerName('');
+    setUtangDownpayment('');
+    setUtangDate(getLocalDateISO(0));
+    setUtangNote('');
+    setCompletedReceipt(newTx);
+    playScanBeep(settings.beepEnabled, false);
+    showToast(isUtangCheckout ? `Utang saved for ${cleanCustomer}` : 'Cash sale completed!');
   };
 
-  const handleRestock = (productId, addQty) => {
-    setProducts((prev) =>
-      prev.map((p) => (p.id === productId ? { ...p, stock: p.stock + addQty } : p))
-    );
-    playBeep(960);
-    showNotification(`Added +${addQty} stock!`);
-    setRestockTarget(null);
+  // Flavor-specific restock handlers
+  const handleQuickRestock = useCallback(
+    (productId, flavor, qty) => {
+      const addQty = Math.max(1, parseInt(qty, 10) || 0);
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id !== productId) return p;
+          const fl = flavor || p.flavors?.[0] || 'Regular';
+          const nextFlavorStocks = { ...(p.flavorStocks || {}) };
+          nextFlavorStocks[fl] = Math.max(0, Number(nextFlavorStocks[fl] ?? 0) + addQty);
+          const nextFlavors = p.flavors?.includes(fl) ? p.flavors : [...(p.flavors || []), fl];
+          const nextTotal = nextFlavors.reduce(
+            (s, k) => s + Math.max(0, Number(nextFlavorStocks[k] ?? 0)),
+            0
+          );
+          return { ...p, flavors: nextFlavors, flavorStocks: nextFlavorStocks, stock: nextTotal };
+        })
+      );
+      showToast(`Restocked +${addQty} (${flavor})`);
+    },
+    [showToast]
+  );
+
+  const handleConfirmCustomRestock = (productId, flavor, qty) => {
+    handleQuickRestock(productId, flavor, qty);
+    setRestockModalState(null);
   };
 
-  const openAddModal = () => {
-    setFormState({
-      barcode: `4800${Math.floor(100000000 + Math.random() * 900000000)}`,
-      name: '',
-      category: 'Noodles',
-      price: '',
-      cost: '',
-      stock: '12'
-    });
-    setProductModal({ open: true, mode: 'add', item: null });
-  };
-
-  const openEditModal = (product) => {
-    setFormState({
-      barcode: product.barcode,
-      name: product.name,
-      category: product.category,
-      price: String(product.price),
-      cost: String(product.cost),
-      stock: String(product.stock)
-    });
-    setProductModal({ open: true, mode: 'edit', item: product });
-  };
-
-  const handleSaveProduct = (e) => {
-    e.preventDefault();
-    const price = parseFloat(formState.price);
-    const cost = parseFloat(formState.cost) || price * 0.8;
-    const stock = parseInt(formState.stock, 10) || 0;
-    if (!formState.name.trim() || !formState.barcode.trim() || isNaN(price)) {
-      showNotification('Please fill barcode, name, and selling price', 'error');
+  // Save product with auto-unification when product name matches existing unified card
+  const handleSaveProduct = (formData) => {
+    if (formData.id) {
+      setProducts((prev) =>
+        prev.map((p) => (p.id === formData.id ? normalizeProduct(formData) : p))
+      );
+      setProductFormState({ open: false, editing: null, prefill: null });
+      showToast(`Updated ${formData.name}`);
       return;
     }
 
-    if (productModal.mode === 'add') {
-      const newProd = {
-        id: `p-${Date.now()}`,
-        barcode: formState.barcode.trim(),
-        name: formState.name.trim(),
-        category: formState.category,
-        price,
-        cost,
-        stock
-      };
-      setProducts((prev) => [newProd, ...prev]);
-      showNotification(`Registered ${newProd.name}!`);
-    } else {
+    const matchIdx = products.findIndex(
+      (p) => p.name.trim().toLowerCase() === formData.name.trim().toLowerCase()
+    );
+    if (matchIdx >= 0) {
       setProducts((prev) =>
-        prev.map((p) =>
-          p.id === productModal.item.id
-            ? {
-                ...p,
-                barcode: formState.barcode.trim(),
-                name: formState.name.trim(),
-                category: formState.category,
-                price,
-                cost,
-                stock
-              }
-            : p
-        )
+        prev.map((p, idx) => {
+          if (idx !== matchIdx) return p;
+          const mergedFlavors = Array.from(new Set([...p.flavors, ...formData.flavors]));
+          const mergedBarcodes = { ...p.flavorBarcodes };
+          const mergedStocks = { ...p.flavorStocks };
+          formData.flavors.forEach((fl) => {
+            if (formData.flavorBarcodes[fl]) mergedBarcodes[fl] = formData.flavorBarcodes[fl];
+            mergedStocks[fl] = (Number(mergedStocks[fl]) || 0) + (Number(formData.flavorStocks[fl]) || 0);
+          });
+          return normalizeProduct({
+            ...p,
+            price: formData.price,
+            cost: formData.cost,
+            category: formData.category,
+            minStock: formData.minStock !== null ? formData.minStock : p.minStock,
+            flavors: mergedFlavors,
+            flavorBarcodes: mergedBarcodes,
+            flavorStocks: mergedStocks,
+          });
+        })
       );
-      showNotification(`Updated ${formState.name}!`);
+      setProductFormState({ open: false, editing: null, prefill: null });
+      showToast(`Merged flavors into ${products[matchIdx].name}!`);
+      return;
     }
-    setProductModal({ open: false, mode: 'add', item: null });
+
+    const created = normalizeProduct({
+      ...formData,
+      id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    });
+    setProducts((prev) => [created, ...prev]);
+    setProductFormState({ open: false, editing: null, prefill: null });
+    showToast(`Added ${created.name}`);
   };
 
-  const filteredProducts = useMemo(() => {
-    return products
-      .filter((p) => {
-        const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
-        const q = searchQuery.toLowerCase();
-        const matchesSearch = p.name.toLowerCase().includes(q) || p.barcode.includes(q);
-        return matchesCat && matchesSearch;
+  const requestDeleteProduct = (product) => {
+    setConfirmState({
+      title: 'Delete Product?',
+      message: `Remove "${product.name}" and all its flavors from your inventory?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+      onConfirm: () => {
+        setProducts((prev) => prev.filter((p) => p.id !== product.id));
+        setCart((prev) => prev.filter((i) => i.productId !== product.id));
+        if (restockTarget?.productId === product.id) setRestockTarget(null);
+        setConfirmState(null);
+        showToast(`Deleted ${product.name}`);
+      },
+    });
+  };
+
+  const requestDeleteSale = (sale) => {
+    setConfirmState({
+      title: 'Delete Receipt?',
+      message: `Delete receipt ${sale.id} (${formatPHP(sale.total)}) from sales history?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+      onConfirm: () => {
+        setSales((prev) => prev.filter((s) => s.id !== sale.id));
+        setConfirmState(null);
+        showToast(`Deleted receipt ${sale.id}`);
+      },
+    });
+  };
+
+  const requestDeleteUtang = (record) => {
+    setConfirmState({
+      title: 'Delete Utang Record?',
+      message: `Remove ${record.customerName}'s utang record (${formatPHP(record.balance)} remaining)?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+      onConfirm: () => {
+        setUtangList((prev) => prev.filter((u) => u.id !== record.id));
+        setConfirmState(null);
+        showToast('Utang record deleted');
+      },
+    });
+  };
+
+  const handleRecordUtangPayment = (utangId, appliedAmount, sukli, note) => {
+    const nowIso = new Date().toISOString();
+    let targetSaleId = null;
+    let nextBalanceValue = 0;
+
+    setUtangList((prev) =>
+      prev.map((u) => {
+        if (u.id !== utangId) return u;
+        targetSaleId = u.saleId;
+        const paid = Number(((Number(u.paidAmount) || 0) + appliedAmount).toFixed(2));
+        const bal = Math.max(0, Number(((Number(u.totalAmount) || 0) - paid).toFixed(2)));
+        nextBalanceValue = bal;
+        return {
+          ...u,
+          paidAmount: paid,
+          balance: bal,
+          status: bal <= 0 ? 'paid' : 'unpaid',
+          payments: [
+            ...(Array.isArray(u.payments) ? u.payments : []),
+            {
+              id: `PAY-${Date.now()}`,
+              amount: appliedAmount,
+              date: nowIso,
+              note: note || (bal <= 0 ? 'Full settlement' : 'Partial payment'),
+            },
+          ],
+        };
       })
-      .sort((a, b) => {
-        if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
-        if (sortBy === 'price-asc') return a.price - b.price;
-        if (sortBy === 'price-desc') return b.price - a.price;
-        if (sortBy === 'stock-asc') return a.stock - b.stock;
-        if (sortBy === 'category') return a.category.localeCompare(b.category);
-        return 0;
-      });
-  }, [products, selectedCategory, searchQuery, sortBy]);
-
-  // Analytics metrics
-  const analyticsData = useMemo(() => {
-    const now = Date.now();
-    const cutoff =
-      analyticsPeriod === 'today'
-        ? now - 86400000
-        : analyticsPeriod === '7d'
-        ? now - 7 * 86400000
-        : 0;
-
-    const filteredSales = sales.filter((s) => s.timestamp >= cutoff);
-    const revenue = filteredSales.reduce((sum, s) => sum + s.total, 0);
-    const profit = filteredSales.reduce((sum, s) => sum + s.profit, 0);
-    const orders = filteredSales.length;
-    const itemsSold = filteredSales.reduce(
-      (sum, s) => sum + s.items.reduce((acc, i) => acc + i.qty, 0),
-      0
     );
 
-    // 7-day trend
-    const dailyMap = {};
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(now - i * 86400000);
-      const label = d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
-      dailyMap[label] = { date: label, revenue: 0, profit: 0 };
+    if (targetSaleId) {
+      setSales((prev) =>
+        prev.map((s) =>
+          s.id === targetSaleId
+            ? {
+                ...s,
+                paidAmount: Number(((Number(s.paidAmount) || 0) + appliedAmount).toFixed(2)),
+                utangBalance: nextBalanceValue,
+              }
+            : s
+        )
+      );
     }
-    sales.forEach((s) => {
-      const label = new Date(s.timestamp).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
-      if (dailyMap[label]) {
-        dailyMap[label].revenue += s.total;
-        dailyMap[label].profit += s.profit;
+
+    setPaymentModalRecord(null);
+    showToast(
+      sukli > 0
+        ? `Bayad recorded! Sukli: ${formatPHP(sukli)}`
+        : nextBalanceValue <= 0
+        ? 'Utang fully paid!'
+        : `Bayad recorded (${formatPHP(appliedAmount)})`
+    );
+  };
+
+  const handleCopyUtangReminder = async (record) => {
+    if (!record) return;
+    const storeTitle = settings.storeName || 'TindahanPOS';
+    const recordedUtangDate = getRecordUtangDate(record);
+    const createdDate = new Date(record.createdAt).toLocaleDateString('en-PH', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    const itemLines = Array.isArray(record.items)
+      ? record.items.map(
+          (i) => `• ${i.name}${i.flavor ? ` (${i.flavor})` : ''} ×${i.qty} = ${formatPHP(i.qty * i.price)}`
+        )
+      : [];
+    const sameCustomerTotal = utangList
+      .filter(
+        (u) =>
+          u.status !== 'paid' &&
+          Number(u.balance) > 0 &&
+          String(u.customerName || '').trim().toLowerCase() ===
+            String(record.customerName || '').trim().toLowerCase()
+      )
+      .reduce((sum, u) => sum + (Number(u.balance) || 0), 0);
+
+    const lines = [
+      `Magandang araw po ${record.customerName}!`,
+      `Paalala lang po para sa inyong listahan sa ${storeTitle} (${createdDate}):`,
+      '',
+      ...itemLines,
+      '',
+      `Total: ${formatPHP(record.totalAmount)}`,
+      `Bayad na: ${formatPHP(record.paidAmount || 0)}`,
+      `Natitirang Balance: ${formatPHP(record.balance)}`,
+      ...(sameCustomerTotal > Number(record.balance) + 0.01
+        ? [`Kabuuang Unpaid Balance (lahat ng listahan): ${formatPHP(sameCustomerTotal)}`]
+        : []),
+      ...(recordedUtangDate ? [`Utang Date: ${recordedUtangDate}`] : []),
+      '',
+      `Maraming salamat po! - ${storeTitle}`,
+    ];
+
+    const ok = await copyTextSafe(lines.join('\n'));
+    showToast(ok ? 'Reminder text copied! Ready for Messenger/SMS.' : 'Could not copy text', ok ? 'success' : 'warn');
+  };
+
+  const handleCopyReceiptText = async (receipt) => {
+    if (!receipt) return;
+    const storeTitle = settings.storeName || 'TindahanPOS';
+    const isUtang = receipt.paymentMethod === 'utang';
+    const lines = [
+      `=== ${storeTitle} ===`,
+      `Receipt: ${receipt.id}`,
+      new Date(receipt.createdAt).toLocaleString('en-PH'),
+      '',
+      ...(receipt.items || []).map(
+        (i) => `${i.name}${i.flavor ? ` (${i.flavor})` : ''} x${i.qty} — ${formatPHP(i.qty * i.price)}`
+      ),
+      '',
+      `TOTAL: ${formatPHP(receipt.total)}`,
+      ...(isUtang
+        ? [
+            `Mode: UTANG (${receipt.customerName || 'Customer'})`,
+            `Downpayment: ${formatPHP(receipt.paidAmount || 0)}`,
+            `Balance: ${formatPHP(receipt.utangBalance || 0)}`,
+            ...(getRecordUtangDate(receipt) ? [`Utang Date: ${getRecordUtangDate(receipt)}`] : []),
+          ]
+        : [
+            `Cash Paid: ${formatPHP(receipt.cashTendered || receipt.total)}`,
+            `Sukli: ${formatPHP(receipt.change || 0)}`,
+          ]),
+      '',
+      settings.receiptFooter || 'Salamat po!',
+    ];
+    const ok = await copyTextSafe(lines.join('\n'));
+    showToast(ok ? 'Receipt text copied!' : 'Could not copy receipt', ok ? 'success' : 'warn');
+  };
+
+  // Backup & Restore Helpers
+  const buildBackupPayload = () =>
+    JSON.stringify({
+      app: 'TindahanPOS',
+      version: '2.3',
+      exportedAt: new Date().toISOString(),
+      settings,
+      products,
+      sales,
+      utangList,
+    });
+
+  const applyBackupPayload = (rawText) => {
+    const clean = validateAndSanitizeBackup(rawText, settings);
+    if (!clean) return false;
+    if (clean.products) setProducts(clean.products);
+    if (clean.sales) setSales(clean.sales);
+    if (clean.utangList) setUtangList(clean.utangList);
+    if (clean.settings) setSettings(clean.settings);
+    setShowBackupPasteModal(false);
+    showToast('Store backup restored!');
+    return true;
+  };
+
+  const handleCopyBackupText = async () => {
+    const ok = await copyTextSafe(buildBackupPayload());
+    showToast(
+      ok ? 'Backup text copied! Paste into Keep or Messenger.' : 'Could not copy backup text',
+      ok ? 'success' : 'warn'
+    );
+  };
+
+  const handleExportJSON = () => {
+    try {
+      const blob = new Blob([buildBackupPayload()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `TindahanPOS-Backup-${getLocalDateISO(0)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON downloaded!');
+    } catch {
+      showToast('Export failed — use Copy Backup Text instead', 'warn');
+    }
+  };
+
+  const handleImportJSONFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > MAX_BACKUP_BYTES) {
+      showToast('Backup file is too large (max 5 MB)', 'warn');
+      e.target.value = '';
+      return;
+    }
+    if (!/\.json$/i.test(file.name) && file.type && file.type !== 'application/json') {
+      showToast('Please select a valid .json backup file', 'warn');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const ok = applyBackupPayload(reader.result);
+      if (!ok) showToast('Invalid JSON backup file', 'warn');
+    };
+    reader.onerror = () => {
+      showToast('Could not read backup file', 'warn');
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  // ==========================================================================
+  // FILTERED LISTS & ANALYTICS COMPUTATIONS
+  // ==========================================================================
+
+const deferredProductSearch = useDeferredValue(productSearch);
+  const deferredHistorySearch = useDeferredValue(historySearch);
+
+  const filteredProducts = useMemo(() => {
+    if (activeTab !== 'products') return [];
+    const q = deferredProductSearch.trim().toLowerCase();
+    const list = products.filter((p) => {
+      if (productCategory !== 'All' && p.category !== productCategory) return false;
+      if (!q) return true;
+      if (p.name.toLowerCase().includes(q)) return true;
+      if (p.category.toLowerCase().includes(q)) return true;
+      if (String(p.barcode || '').toLowerCase().includes(q)) return true;
+      if (
+        (p.flavors || []).some(
+          (fl) =>
+            fl.toLowerCase().includes(q) ||
+            String(p.flavorBarcodes?.[fl] || '').toLowerCase().includes(q)
+        )
+      ) {
+        return true;
       }
+      return false;
     });
 
-    // Category breakdown & top products
-    const catTotals = {};
-    const productTotals = {};
-    filteredSales.forEach((s) => {
-      s.items.forEach((item) => {
-        catTotals[item.category] = (catTotals[item.category] || 0) + item.price * item.qty;
-        if (!productTotals[item.name]) {
-          productTotals[item.name] = { name: item.name, qty: 0, revenue: 0 };
+    const sorted = [...list];
+    if (productSort === 'low_stock') {
+      sorted.sort((a, b) => computeTotalStock(a) - computeTotalStock(b));
+    } else if (productSort === 'price_high') {
+      sorted.sort((a, b) => b.price - a.price);
+    } else {
+      sorted.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return sorted;
+  }, [activeTab, products, deferredProductSearch, productCategory, productSort]);
+
+  const analyticsData = useMemo(() => {
+    if (activeTab !== 'analytics') return EMPTY_ANALYTICS;
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const cutoff =
+      analyticsRange === 'today'
+        ? startOfToday
+        : analyticsRange === '7d'
+        ? startOfToday - 6 * 24 * 60 * 60 * 1000
+        : analyticsRange === '30d'
+        ? startOfToday - 29 * 24 * 60 * 60 * 1000
+        : 0;
+
+    // Build 7-day O(1) lookup map
+    const days = [];
+    const dayMap = new Map();
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const label = d.toLocaleDateString('en-PH', { weekday: 'short' }).slice(0, 3);
+      const slot = { key, label, total: 0 };
+      days.push(slot);
+      dayMap.set(key, slot);
+    }
+
+    let txCount = 0;
+    let revenue = 0;
+    let profit = 0;
+    const productStats = {};
+
+    for (let i = 0; i < sales.length; i++) {
+      const s = sales[i];
+      const d = new Date(s.createdAt);
+      const ms = d.getTime();
+      const sTotal = Number(s.total) || 0;
+
+      const daySlot = dayMap.get(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+      if (daySlot) daySlot.total += sTotal;
+
+      if (ms >= cutoff) {
+        txCount++;
+        revenue += sTotal;
+        profit += Number(s.profit) || 0;
+        const items = s.items || [];
+        for (let j = 0; j < items.length; j++) {
+          const item = items[j];
+          const k = item.name;
+          if (!productStats[k]) productStats[k] = { name: k, qty: 0, revenue: 0 };
+          const qty = Number(item.qty) || 0;
+          productStats[k].qty += qty;
+          productStats[k].revenue += (Number(item.price) || 0) * qty;
         }
-        productTotals[item.name].qty += item.qty;
-        productTotals[item.name].revenue += item.price * item.qty;
-      });
-    });
+      }
+    }
 
-    const categoryChart = Object.entries(catTotals).map(([name, value]) => ({ name, value }));
-    const topProducts = Object.values(productTotals)
-      .sort((a, b) => b.qty - a.qty)
+    const maxDay = Math.max(100, ...days.map((d) => d.total));
+    const topProducts = Object.values(productStats)
+      .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 5);
-    const lowStock = products.filter((p) => p.stock <= 5).sort((a, b) => a.stock - b.stock);
+
+    let stockValue = 0;
+    for (let i = 0; i < products.length; i++) {
+      stockValue += computeTotalStock(products[i]) * (Number(products[i].cost) || 0);
+    }
 
     return {
+      txCount,
       revenue,
       profit,
-      orders,
-      itemsSold,
-      trendChart: Object.values(dailyMap),
-      categoryChart,
+      days,
+      maxDay,
       topProducts,
-      lowStock
+      stockValue,
     };
-  }, [sales, products, analyticsPeriod]);
+  }, [activeTab, sales, products, analyticsRange]);
 
-  const isSellMode = scanMode === 'sell';
+  const filteredSales = useMemo(() => {
+    if (activeTab !== 'history' || historySubTab !== 'receipts') return [];
+    const q = deferredHistorySearch.trim().toLowerCase();
+    if (!q) return sales;
+    return sales.filter(
+      (s) =>
+        String(s.id || '').toLowerCase().includes(q) ||
+        String(s.customerName || '').toLowerCase().includes(q) ||
+        (s.items || []).some((i) => String(i.name || '').toLowerCase().includes(q))
+    );
+  }, [activeTab, historySubTab, sales, deferredHistorySearch]);
+
+  const filteredUtang = useMemo(() => {
+    if (activeTab !== 'history' || historySubTab !== 'utang') return [];
+    const q = deferredHistorySearch.trim().toLowerCase();
+    return utangList.filter((u) => {
+      const unpaid = u.status !== 'paid' && Number(u.balance) > 0;
+      const overdue = isUtangOverdue(u);
+      if (utangFilter === 'unpaid' && !unpaid) return false;
+      if (utangFilter === 'overdue' && !overdue) return false;
+      if (utangFilter === 'paid' && unpaid) return false;
+      if (!q) return true;
+      return (
+        String(u.customerName || '').toLowerCase().includes(q) ||
+        String(u.note || '').toLowerCase().includes(q) ||
+        (u.items || []).some((i) => String(i.name || '').toLowerCase().includes(q))
+      );
+    });
+  }, [activeTab, historySubTab, utangList, utangFilter, deferredHistorySearch]);
+
+
+
+  const activeRestockProduct = useMemo(
+    () => (restockTarget ? products.find((p) => p.id === restockTarget.productId) || null : null),
+    [products, restockTarget]
+  );
+
+  // Theme Helper Classes
+  const bgCls = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900';
+  const headerCls = darkMode
+    ? 'bg-slate-900/95 border-slate-800'
+    : 'bg-white/95 border-slate-200/80';
+  const cardCls = darkMode
+    ? 'bg-slate-900 border-slate-800'
+    : 'bg-white border-slate-200/80 shadow-xs';
+  const subTextCls = darkMode ? 'text-slate-400' : 'text-slate-500';
+  const inputCls = darkMode
+    ? 'bg-slate-800 border-slate-700 text-slate-100 placeholder:text-slate-500'
+    : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400';
+
+  const navItems = [
+    { id: 'scan', label: 'Scan', icon: ScanBarcode, badge: cartItemCount > 0 ? cartItemCount : null },
+    { id: 'products', label: 'Products', icon: Package, badge: null },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3, badge: lowStockProducts.length > 0 ? lowStockProducts.length : null, badgeTone: 'rose' },
+    { id: 'history', label: 'History', icon: History, badge: unpaidUtangCount > 0 ? unpaidUtangCount : null, badgeTone: 'amber' },
+    { id: 'settings', label: 'Settings', icon: Settings, badge: null },
+  ];
+
+  const handleTabSwitch = (nextTabId) => {
+    if (nextTabId === activeTab) return;
+
+    const isCameraRunning = Array.from(document.querySelectorAll('video')).some(
+      (v) =>
+        v.srcObject &&
+        typeof v.srcObject.getTracks === 'function' &&
+        v.srcObject.getTracks().some((track) => track.readyState === 'live')
+    );
+
+    if (isCameraRunning) {
+      showToast('Please turn off the camera first', 'warn');
+      return;
+    }
+
+    setActiveTab(nextTabId);
+  };
+
+  // ==========================================================================
+  // RENDER (PINNED 5-TAB MOBILE VIEWPORT SHELL)
+  // ==========================================================================
 
   return (
-    <div className="min-h-screen bg-slate-100 flex justify-center">
-      <div className="w-full max-w-md bg-white min-h-screen shadow-2xl flex flex-col relative pb-20">
-        {/* Top App Bar */}
-        <header
-          className={`px-4 pt-4 pb-3 text-white transition-colors duration-300 sticky top-0 z-30 shadow-sm ${
-            isSellMode ? 'bg-emerald-600' : 'bg-indigo-600'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center">
-                <ScanLine className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <h1 className="font-bold text-lg leading-tight tracking-tight">TindahanPOS</h1>
-                <p className="text-[11px] text-white/85">
-                  {isSellMode ? 'Customer Checkout Mode' : 'Inventory & Barcode Mode'}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => setSoundEnabled(!soundEnabled)}
-              className="p-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 transition"
-              title="Toggle Beep Sound"
-            >
-              {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-            </button>
-          </div>
-        </header>
+    <div
+      className={`fixed inset-0 flex items-center justify-center sm:p-4 overflow-hidden select-none ${
+        darkMode ? 'bg-slate-950' : 'bg-slate-200/70'
+      }`}
+    >
+      {/* Hidden offscreen node for background ZXing frame decoding */}
+      <div
+        id="zxing-aux-node"
+        className="fixed -left-[9999px] top-0 w-1 h-1 opacity-0 pointer-events-none overflow-hidden"
+        aria-hidden="true"
+      />
+      {/* Hidden JSON import input */}
+      <input
+        ref={importFileRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={handleImportJSONFile}
+      />
 
+      {/* Mobile App Frame (Locked height so bottom 5 tabs are ALWAYS visible) */}
+      <div
+        className={`relative w-full h-full sm:max-w-md sm:h-[min(860px,calc(100dvh-2rem))] sm:rounded-[2.2rem] sm:border sm:shadow-2xl flex flex-col overflow-hidden ${bgCls} ${
+          darkMode ? 'sm:border-slate-800' : 'sm:border-slate-300/80'
+        }`}
+      >
         {/* Floating Toast */}
         {toast && (
-          <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-sm pointer-events-none">
+          <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-xs">
             <div
-              className={`px-4 py-2.5 rounded-2xl shadow-lg text-sm font-medium flex items-center gap-2 text-white ${
-                toast.type === 'error' ? 'bg-rose-600' : 'bg-slate-900'
+              className={`px-3.5 py-2.5 rounded-2xl shadow-xl text-xs font-extrabold flex items-center gap-2 border ${
+                toast.tone === 'warn'
+                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                  : 'bg-slate-900 text-white border-slate-700'
               }`}
             >
-              {toast.type === 'error' ? (
+              {toast.tone === 'warn' ? (
                 <AlertTriangle className="w-4 h-4 shrink-0" />
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -611,875 +1648,401 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 1: SCANNER & POS */}
-        {activeTab === 'scan' && (
-          <main className="flex-1 p-4 space-y-4">
-            {/* Dual Mode Switcher */}
-            <div className="bg-slate-100 p-1 rounded-2xl grid grid-cols-2 gap-1">
-              <button
-                onClick={() => {
-                  setScanMode('sell');
-                  setRestockTarget(null);
-                }}
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                  isSellMode
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+        {availableUpdate && (
+          <div className="bg-emerald-600 text-white px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold shrink-0 z-30">
+            <span className="truncate">New version {availableUpdate.version} available!</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={availableUpdate.downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 rounded-lg bg-white text-emerald-700 font-extrabold active:scale-95"
               >
-                <ShoppingCart className="w-4 h-4" />
-                Customer Checkout
-              </button>
+                Update
+              </a>
               <button
-                onClick={() => setScanMode('stock')}
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                  !isSellMode
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                type="button"
+                onClick={() => setAvailableUpdate(null)}
+                className="text-white/80 hover:text-white px-1"
+                aria-label="Dismiss update banner"
               >
-                <Package className="w-4 h-4" />
-                Add / Restock Item
+                ✕
               </button>
             </div>
+          </div>
+        )}
 
-            {/* Camera Viewfinder Card */}
-            <div className="bg-slate-900 rounded-3xl overflow-hidden shadow-md relative">
-              {cameraActive ? (
-                <div className="relative">
-                  <div id="tindahan-qr-reader" className="w-full min-h-[220px]" />
-                  <button
-                    onClick={() => setCameraActive(false)}
-                    className="absolute top-3 right-3 bg-black/60 text-white px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 backdrop-blur"
-                  >
-                    <CameraOff className="w-3.5 h-3.5" /> Stop
-                  </button>
-                </div>
-              ) : (
-                <div className="p-6 text-center text-white space-y-3">
-                  <div
-                    className={`w-14 h-14 rounded-2xl mx-auto flex items-center justify-center ${
-                      isSellMode ? 'bg-emerald-500/20 text-emerald-400' : 'bg-indigo-500/20 text-indigo-400'
-                    }`}
-                  >
-                    <Camera className="w-7 h-7" />
-                  </div>
-                  <div>
-                    <h2 className="font-bold text-base">
-                      {isSellMode ? 'Scan Customer Items' : 'Scan Product Barcode'}
-                    </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      {isSellMode
-                        ? 'Point camera at QR or product barcode to add to customer basket'
-                        : 'Scan new barcode to register product, or existing item to restock'}
-                    </p>
-                  </div>
-                  {cameraError && <p className="text-xs text-amber-400">{cameraError}</p>}
-                  <button
-                    onClick={() => setCameraActive(true)}
-                    className={`w-full py-3 rounded-2xl font-bold text-sm text-white shadow-lg active:scale-[0.98] transition ${
-                      isSellMode ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-indigo-500 hover:bg-indigo-600'
-                    }`}
-                  >
-                    Start Camera Scanner
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Manual Barcode Entry */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleBarcodeScanned(manualCode);
-                setManualCode('');
-              }}
-              className="flex gap-2"
-            >
-              <input
-                type="text"
-                value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
-                placeholder="Enter or scan barcode (e.g. 4800016644801)..."
-                className="flex-1 bg-slate-100 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <button
-                type="submit"
-                className={`px-4 py-2.5 rounded-xl font-semibold text-sm text-white active:scale-95 transition ${
-                  isSellMode ? 'bg-emerald-600' : 'bg-indigo-600'
-                }`}
-              >
-                Scan
-              </button>
-            </form>
-
-            {/* Quick Tap Strip for Instant Testing */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  {isSellMode ? 'Quick Tap Products' : 'Test Unregistered & Store Barcodes'}
+        {/* PINNED HEADER */}
+        <header
+          className={`shrink-0 px-4 py-3 border-b backdrop-blur-md flex items-center justify-between gap-2 z-20 ${headerCls}`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AppLogo size={36} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-sm font-black tracking-tight truncate">
+                  {settings.storeName || 'TindahanPOS'}
+                </h1>
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 shrink-0">
+                  v2.3
                 </span>
               </div>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                {isSellMode
-                  ? products.slice(0, 6).map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => handleBarcodeScanned(p.barcode)}
-                        className="shrink-0 bg-slate-50 border border-slate-200 hover:border-emerald-400 rounded-xl px-3 py-2 text-left active:scale-95 transition"
-                      >
-                        <div className="text-xs font-semibold text-slate-800 max-w-[130px] truncate">{p.name}</div>
-                        <div className="text-[11px] font-bold text-emerald-600">₱{p.price} · {p.stock} left</div>
-                      </button>
-                    ))
-                  : [
-                      ...UNREGISTERED_SAMPLES.map((s) => ({ ...s, isNew: true })),
-                      ...products.slice(0, 3).map((p) => ({ ...p, isNew: false }))
-                    ].map((item) => (
-                      <button
-                        key={item.barcode}
-                        onClick={() => handleBarcodeScanned(item.barcode)}
-                        className={`shrink-0 border rounded-xl px-3 py-2 text-left active:scale-95 transition ${
-                          item.isNew
-                            ? 'bg-amber-50 border-amber-200 hover:border-amber-400'
-                            : 'bg-indigo-50 border-indigo-200 hover:border-indigo-400'
-                        }`}
-                      >
-                        <div className="flex items-center gap-1">
-                          <span
-                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
-                              item.isNew ? 'bg-amber-200 text-amber-900' : 'bg-indigo-200 text-indigo-900'
-                            }`}
-                          >
-                            {item.isNew ? 'New Barcode' : 'Restock'}
-                          </span>
-                        </div>
-                        <div className="text-xs font-semibold text-slate-800 max-w-[135px] truncate mt-1">
-                          {item.name}
-                        </div>
-                        <div className="text-[10px] text-slate-500 font-mono">{item.barcode}</div>
-                      </button>
-                    ))}
-              </div>
+              <p className={`text-[10px] font-semibold leading-none mt-0.5 truncate ${subTextCls}`}>
+                {activeTab === 'scan'
+                  ? scanMode === 'checkout'
+                    ? 'Fast Customer Checkout'
+                    : 'Add / Restock Inventory'
+                  : activeTab === 'products'
+                  ? `${products.length} Unified Products`
+                  : activeTab === 'analytics'
+                  ? 'Real-Time Store Analytics'
+                  : activeTab === 'history'
+                  ? historySubTab === 'utang'
+                    ? `${unpaidUtangCount} Unpaid Pautang`
+                    : `${sales.length} Sales Receipts`
+                  : 'Store Settings & Backup'}
+              </p>
             </div>
+          </div>
 
-            {/* Restock Quick Card (when in Add/Restock mode and existing product scanned) */}
-            {!isSellMode && restockTarget && (
-              <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 space-y-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-                      Quick Restock Item
-                    </span>
-                    <h3 className="font-bold text-slate-900 text-sm">{restockTarget.name}</h3>
-                    <p className="text-xs text-slate-600">
-                      Current Stock: <span className="font-bold">{restockTarget.stock} pcs</span>
-                    </p>
-                  </div>
-                  <button onClick={() => setRestockTarget(null)} className="text-slate-400 hover:text-slate-600">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {[1, 5, 10, 24].map((qty) => (
-                    <button
-                      key={qty}
-                      onClick={() => handleRestock(restockTarget.id, qty)}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 rounded-xl active:scale-95 transition"
-                    >
-                      +{qty}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+          <button
+            type="button"
+            onClick={() => setDarkMode((d) => !d)}
+            className={`p-2 rounded-xl active:scale-95 transition-all shrink-0 ${
+              darkMode
+                ? 'bg-slate-800 text-amber-400'
+                : 'bg-slate-100 text-slate-700'
+            }`}
+            title="Toggle Light / Night Mode"
+          >
+            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </header>
 
-            {/* Live Customer Basket (Customer Checkout Mode) */}
-            {isSellMode && (
-              <div className="bg-white border border-slate-200 rounded-3xl p-4 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ShoppingBag className="w-4 h-4 text-emerald-600" />
-                    <h3 className="font-bold text-sm text-slate-800">
-                      Customer Basket ({cartItemsCount} {cartItemsCount === 1 ? 'item' : 'items'})
-                    </h3>
-                  </div>
-                  {cart.length > 0 && (
-                    <button
-                      onClick={() => setCart([])}
-                      className="text-xs text-rose-600 font-semibold hover:underline"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
+        {/* INTERNAL SCROLLING CONTENT ONLY */}
+        <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3.5 select-text">
+          {/* ============================================================== */}
+          {activeTab === 'scan' && (
+            <ScanTab
+              activeRestockProduct={activeRestockProduct}
+              camCaps={camCaps}
+              cameraActive={cameraActive}
+              cameraError={cameraError}
+              cardCls={cardCls}
+              cart={cart}
+              cartItemCount={cartItemCount}
+              cartTotal={cartTotal}
+              darkMode={darkMode}
+              handleAddToCart={handleAddToCart}
+              handleCycleZoom={handleCycleZoom}
+              handleQuickRestock={handleQuickRestock}
+              handleRemoveCartItem={handleRemoveCartItem}
+              handleResolvedScan={handleResolvedScan}
+              handleToggleTorch={handleToggleTorch}
+              handleUpdateCartQty={handleUpdateCartQty}
+              manualBarcodeInput={manualBarcodeInput}
+              nativeStreamRef={nativeStreamRef}
+              nativeVideoRef={nativeVideoRef}
+              products={products}
+              requestClearCart={requestClearCart}
+              restockTarget={restockTarget}
+              scanMode={scanMode}
+              scanPassLabel={scanPassLabel}
+              setActiveTab={setActiveTab}
+              setCashTendered={setCashTendered}
+              setCheckoutMode={setCheckoutMode}
+              setFlavorPickerProduct={setFlavorPickerProduct}
+              setManualBarcodeInput={setManualBarcodeInput}
+              setRestockModalState={setRestockModalState}
+              setRestockTarget={setRestockTarget}
+              setScanMode={setScanMode}
+              setShowCheckoutModal={setShowCheckoutModal}
+              setUtangCustomerName={setUtangCustomerName}
+              setUtangDate={setUtangDate}
+              setUtangDownpayment={setUtangDownpayment}
+              setUtangNote={setUtangNote}
+              startCameraScanner={startCameraScanner}
+              stopCameraScanner={stopCameraScanner}
+              subTextCls={subTextCls}
+              torchOn={torchOn}
+              usingNativeCam={usingNativeCam}
+              zoomLevel={zoomLevel}
+            />
+          )}
 
-                {cart.length === 0 ? (
-                  <div className="py-8 text-center text-slate-400 text-xs">
-                    Basket is empty. Scan a product barcode or tap an item above to start.
-                  </div>
-                ) : (
-                  <>
-                    <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto pr-1">
-                      {cart.map((item) => (
-                        <div key={item.id} className="py-2.5 flex items-center justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
-                            <p className="text-[11px] text-slate-500">
-                              ₱{item.price} × {item.qty} ={' '}
-                              <span className="font-bold text-slate-800">₱{(item.price * item.qty).toFixed(2)}</span>
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => updateCartQty(item.id, -1)}
-                              className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700 active:scale-90"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="w-6 text-center text-xs font-bold">{item.qty}</span>
-                            <button
-                              onClick={() => updateCartQty(item.id, 1)}
-                              className="w-7 h-7 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 active:scale-90"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+          {activeTab === 'products' && (
+            <ProductsTab
+              cardCls={cardCls}
+              darkMode={darkMode}
+              filteredProducts={filteredProducts}
+              handleAddToCart={handleAddToCart}
+              inputCls={inputCls}
+              lowStockLimit={lowStockLimit}
+              productCategory={productCategory}
+              productSearch={productSearch}
+              productSort={productSort}
+              productViewMode={productViewMode}
+              products={products}
+              requestDeleteProduct={requestDeleteProduct}
+              setFlavorPickerProduct={setFlavorPickerProduct}
+              setLabelProduct={setLabelProduct}
+              setProductCategory={setProductCategory}
+              setProductFormState={setProductFormState}
+              setProductSearch={setProductSearch}
+              setProductSort={setProductSort}
+              setProductViewMode={setProductViewMode}
+              setRestockModalState={setRestockModalState}
+              subTextCls={subTextCls}
 
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                      <div>
-                        <span className="text-xs text-slate-500">Total Amount</span>
-                        <div className="text-xl font-black text-slate-900">₱{cartTotal.toFixed(2)}</div>
-                      </div>
-                      <button
-                        onClick={() => {
-                          setCashTendered(String(cartTotal));
-                          setShowCheckout(true);
-                        }}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-5 py-3 rounded-2xl shadow-md active:scale-95 transition"
-                      >
-                        Checkout →
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-          </main>
-        )}
+              isOwnerAllowed={isOwnerAllowed}
+              onRequestPinUnlock={() => setPinModalMode('unlock')}
+            />
+          )}
 
-        {/* TAB 2: PRODUCTS & SORTING */}
-        {activeTab === 'products' && (
-          <main className="flex-1 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold text-base text-slate-900">Store Inventory ({products.length})</h2>
-                <p className="text-xs text-slate-500">Sort, manage stock & generate QR labels</p>
-              </div>
-              <button
-                onClick={openAddModal}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition"
-              >
-                <Plus className="w-4 h-4" /> Add Item
-              </button>
-            </div>
+          {activeTab === 'analytics' && (
+            <AnalyticsTab
+              analyticsData={analyticsData}
+              analyticsRange={analyticsRange}
+              cardCls={cardCls}
+              darkMode={darkMode}
+              lowStockLimit={lowStockLimit}
+              lowStockProducts={lowStockProducts}
+              products={products}
+              setActiveTab={setActiveTab}
+              setAnalyticsRange={setAnalyticsRange}
+              setHistorySubTab={setHistorySubTab}
+              setRestockModalState={setRestockModalState}
+              subTextCls={subTextCls}
 
-            {/* Search & Sort Controls */}
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search product or barcode..."
-                  className="w-full bg-slate-100 rounded-xl pl-9 pr-3 py-2 text-xs outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <div className="relative">
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="appearance-none bg-slate-100 rounded-xl pl-3 pr-7 py-2 text-xs font-semibold text-slate-700 outline-none"
-                >
-                  <option value="name-asc">Name (A–Z)</option>
-                  <option value="price-asc">Price (Low–High)</option>
-                  <option value="price-desc">Price (High–Low)</option>
-                  <option value="stock-asc">Stock (Low–High)</option>
-                  <option value="category">Category</option>
-                </select>
-                <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
+              isOwnerAllowed={isOwnerAllowed}
+              onRequestPinUnlock={() => setPinModalMode('unlock')}
+            />
+          )}
 
-            {/* Category Pills */}
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-                    selectedCategory === cat
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
+          {activeTab === 'history' && (
+            <HistoryTab
+              cardCls={cardCls}
+              darkMode={darkMode}
+              expandedUtangId={expandedUtangId}
+              filteredSales={filteredSales}
+              filteredUtang={filteredUtang}
+              handleCopyUtangReminder={handleCopyUtangReminder}
+              historySearch={historySearch}
+              historySubTab={historySubTab}
+              inputCls={inputCls}
+              requestDeleteSale={requestDeleteSale}
+              requestDeleteUtang={requestDeleteUtang}
+              sales={sales}
+              setExpandedUtangId={setExpandedUtangId}
+              setHistorySearch={setHistorySearch}
+              setHistorySubTab={setHistorySubTab}
+              setPaymentModalRecord={setPaymentModalRecord}
+              setSelectedReceipt={setSelectedReceipt}
+              setUtangFilter={setUtangFilter}
+              subTextCls={subTextCls}
+              utangFilter={utangFilter}
+            />
+          )}
 
-            {/* Product List */}
-            <div className="space-y-2.5">
-              {filteredProducts.map((product) => {
-                const isLow = product.stock <= 5;
-                return (
-                  <div
-                    key={product.id}
-                    className="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-xs"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 mb-0.5">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                          {product.category}
-                        </span>
-                        {isLow && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-100 text-rose-700">
-                            Low Stock
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="font-bold text-sm text-slate-900 truncate">{product.name}</h3>
-                      <div className="flex items-center gap-3 mt-1 text-xs">
-                        <span className="font-extrabold text-emerald-600">₱{product.price.toFixed(2)}</span>
-                        <span className="text-slate-500">Stock: {product.stock}</span>
-                        <span className="text-[10px] font-mono text-slate-400">{product.barcode}</span>
-                      </div>
-                    </div>
+          {activeTab === 'settings' && (
+            <SettingsTab
+              cardCls={cardCls}
+              darkMode={darkMode}
+              handleCopyBackupText={handleCopyBackupText}
+              handleExportJSON={handleExportJSON}
+              importFileRef={importFileRef}
+              inputCls={inputCls}
+              sales={sales}
+              setCart={setCart}
+              setConfirmState={setConfirmState}
+              setDarkMode={setDarkMode}
+              setProducts={setProducts}
+              setSales={setSales}
+              setSettings={setSettings}
+              setShowBackupPasteModal={setShowBackupPasteModal}
+              setUtangList={setUtangList}
+              settings={settings}
+              showToast={showToast}
+              subTextCls={subTextCls}
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => setQrModalProduct(product)}
-                        className="p-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-600 transition"
-                        title="View QR & Barcode"
-                      >
-                        <QrCode className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => openEditModal(product)}
-                        className="p-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-600 transition"
-                        title="Edit"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => {
-                          setProducts((prev) => prev.filter((p) => p.id !== product.id));
-                          showNotification('Product removed');
-                        }}
-                        className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 transition"
-                        title="Delete"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </main>
-        )}
+              //newUpdateForPin&Backup
+              pinConfig={pinConfig}
+              isOwnerAllowed={isOwnerAllowed}
+              backupInfo={backupInfo}
+              onRequestPinSetup={() => setPinModalMode('setup')}
+              onRequestPinUnlock={() => setPinModalMode('unlock')}
+              onRequestPinDisable={() => setPinModalMode('disable')}
+              onLockBantayMode={handleLockBantayMode}
+              onExportBackupFile={handleExportBackupFile}
+              onImportBackupFile={handleImportBackupFile}
+            />
+          )}
+        </main>
 
-        {/* TAB 3: DATA ANALYTICS */}
-        {activeTab === 'analytics' && (
-          <main className="flex-1 p-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold text-base text-slate-900">Sales Analytics</h2>
-                <p className="text-xs text-slate-500">Real-time store performance</p>
-              </div>
-              <div className="bg-slate-100 p-1 rounded-xl flex gap-1">
-                {[
-                  { id: 'today', label: 'Today' },
-                  { id: '7d', label: '7 Days' },
-                  { id: 'all', label: 'All' }
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setAnalyticsPeriod(tab.id)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition ${
-                      analyticsPeriod === tab.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+        {/* PINNED 5-TAB BOTTOM NAVIGATION (ALWAYS VISIBLE, NO SCROLL REQUIRED) */}
+        <nav
+          className={`shrink-0 border-t backdrop-blur-md px-1.5 pt-1.5 grid grid-cols-5 gap-1 z-20 ${headerCls}`}
+          style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
+          {navItems.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            const badgeBg =
+              tab.badgeTone === 'rose'
+                ? 'bg-rose-500 text-white'
+                : tab.badgeTone === 'amber'
+                ? 'bg-amber-500 text-slate-950'
+                : 'bg-emerald-600 text-white';
 
-            {/* KPI Grid */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-3.5">
-                <div className="flex items-center justify-between text-emerald-700 mb-1">
-                  <span className="text-xs font-semibold">Total Revenue</span>
-                  <Coins className="w-4 h-4" />
-                </div>
-                <div className="text-xl font-black text-slate-900">₱{analyticsData.revenue.toFixed(2)}</div>
-              </div>
-              <div className="bg-sky-50 border border-sky-100 rounded-2xl p-3.5">
-                <div className="flex items-center justify-between text-sky-700 mb-1">
-                  <span className="text-xs font-semibold">Est. Net Profit</span>
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-                <div className="text-xl font-black text-slate-900">₱{analyticsData.profit.toFixed(2)}</div>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
-                <div className="text-xs font-semibold text-slate-500 mb-1">Total Orders</div>
-                <div className="text-lg font-black text-slate-900">{analyticsData.orders}</div>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
-                <div className="text-xs font-semibold text-slate-500 mb-1">Items Sold</div>
-                <div className="text-lg font-black text-slate-900">{analyticsData.itemsSold}</div>
-              </div>
-            </div>
-
-            {/* 7-Day Revenue & Profit Area Chart */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-4">
-              <h3 className="font-bold text-xs text-slate-800 mb-3">7-Day Revenue vs Profit (₱)</h3>
-              <div className="h-44 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={analyticsData.trendChart}>
-                    <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={34} />
-                    <Tooltip />
-                    <Area type="monotone" dataKey="revenue" stroke="#10b981" fill="#10b981" fillOpacity={0.2} name="Revenue" />
-                    <Area type="monotone" dataKey="profit" stroke="#0ea5e9" fill="#0ea5e9" fillOpacity={0.2} name="Profit" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            {/* Sales by Category */}
-            {analyticsData.categoryChart.length > 0 && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4">
-                <h3 className="font-bold text-xs text-slate-800 mb-2">Sales by Category</h3>
-                <div className="flex items-center">
-                  <div className="w-1/2 h-36">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={analyticsData.categoryChart}
-                          dataKey="value"
-                          nameKey="name"
-                          innerRadius={28}
-                          outerRadius={54}
-                          paddingAngle={3}
-                        >
-                          {analyticsData.categoryChart.map((_, idx) => (
-                            <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="w-1/2 space-y-1.5">
-                    {analyticsData.categoryChart.map((c, idx) => (
-                      <div key={c.name} className="flex items-center justify-between text-xs">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
-                          />
-                          <span className="truncate text-slate-700">{c.name}</span>
-                        </span>
-                        <span className="font-bold text-slate-900">₱{c.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Top Selling Products */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
-              <h3 className="font-bold text-xs text-slate-800">Top Selling Products</h3>
-              {analyticsData.topProducts.length === 0 ? (
-                <p className="text-xs text-slate-400">No sales recorded in this period.</p>
-              ) : (
-                analyticsData.topProducts.map((item, idx) => (
-                  <div key={item.name} className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center shrink-0">
-                        {idx + 1}
-                      </span>
-                      <span className="font-semibold text-slate-800 truncate">{item.name}</span>
-                    </div>
-                    <span className="font-bold text-slate-600 shrink-0">{item.qty} sold</span>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Low Stock Alerts */}
-            {analyticsData.lowStock.length > 0 && (
-              <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-rose-700 font-bold text-xs">
-                  <AlertTriangle className="w-4 h-4" /> Low Stock Alerts ({analyticsData.lowStock.length})
-                </div>
-                {analyticsData.lowStock.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between text-xs bg-white p-2.5 rounded-xl">
-                    <div className="min-w-0 pr-2">
-                      <div className="font-bold text-slate-800 truncate">{p.name}</div>
-                      <div className="text-rose-600 font-semibold">{p.stock} left</div>
-                    </div>
-                    <button
-                      onClick={() => handleRestock(p.id, 10)}
-                      className="bg-rose-600 text-white font-bold px-3 py-1.5 rounded-lg shrink-0 active:scale-95"
-                    >
-                      +10 Restock
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </main>
-        )}
-
-        {/* TAB 4: SALES HISTORY */}
-        {activeTab === 'history' && (
-          <main className="flex-1 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold text-base text-slate-900">Sales History ({sales.length})</h2>
-                <p className="text-xs text-slate-500">Completed customer receipts</p>
-              </div>
-              <button
-                onClick={() => {
-                  setProducts(INITIAL_PRODUCTS);
-                  setSales(generateSeedSales());
-                  showNotification('Demo data restored');
-                }}
-                className="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl flex items-center gap-1"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> Reset Demo
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              {sales.map((txn) => (
-                <div
-                  key={txn.id}
-                  onClick={() => setCompletedReceipt(txn)}
-                  className="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between cursor-pointer hover:border-emerald-400 transition"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs text-slate-900">{txn.id}</span>
-                      <span className="text-[11px] text-slate-400">
-                        {new Date(txn.timestamp).toLocaleString('en-PH', {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {txn.items.reduce((s, i) => s + i.qty, 0)} items · Profit ₱{txn.profit.toFixed(2)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-black text-sm text-emerald-600">₱{txn.total.toFixed(2)}</div>
-                    <span className="text-[10px] text-slate-400">View Receipt →</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </main>
-        )}
-
-        {/* Bottom Navigation Bar */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 grid grid-cols-4 py-2 px-1 z-30">
-          {[
-            { id: 'scan', label: 'Scan & POS', icon: QrCode },
-            { id: 'products', label: 'Products', icon: Package },
-            { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-            { id: 'history', label: 'History', icon: History }
-          ].map((nav) => {
-            const Icon = nav.icon;
-            const active = activeTab === nav.id;
             return (
               <button
-                key={nav.id}
-                onClick={() => setActiveTab(nav.id)}
-                className={`flex flex-col items-center justify-center py-1 rounded-xl transition ${
-                  active ? 'text-emerald-600 font-bold' : 'text-slate-400 hover:text-slate-600'
+                key={tab.id}
+                type="button"
+                onClick={() => handleTabSwitch(tab.id)}
+                className={`relative py-1.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
+                  active
+                    ? darkMode
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-emerald-50 text-emerald-700'
+                    : darkMode
+                    ? 'text-slate-400'
+                    : 'text-slate-500'
                 }`}
               >
-                <Icon className="w-5 h-5 mb-0.5" />
-                <span className="text-[11px]">{nav.label}</span>
+                <div className="relative">
+                  <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 2} />
+                  {tab.badge !== null && (
+                    <span
+                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center ${badgeBg}`}
+                    >
+                      {tab.badge > 99 ? '99+' : tab.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-extrabold leading-none">{tab.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* CHECKOUT MODAL */}
-        {showCheckout && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-4">
-            <div className="bg-white w-full max-w-sm rounded-3xl p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-base text-slate-900">Complete Payment</h3>
-                <button onClick={() => setShowCheckout(false)} className="text-slate-400">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <div className="bg-emerald-50 rounded-2xl p-4 text-center">
-                <span className="text-xs text-emerald-700 font-semibold">Amount Due</span>
-                <div className="text-3xl font-black text-emerald-700">₱{cartTotal.toFixed(2)}</div>
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-600 block mb-1">Cash Received (₱)</label>
-                <input
-                  type="number"
-                  value={cashTendered}
-                  onChange={(e) => setCashTendered(e.target.value)}
-                  className="w-full bg-slate-100 rounded-xl px-4 py-3 text-lg font-bold outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-                <div className="grid grid-cols-4 gap-1.5 mt-2">
-                  {[cartTotal, 50, 100, 500].map((amt, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => setCashTendered(String(amt))}
-                      className="bg-slate-100 hover:bg-slate-200 py-1.5 rounded-lg text-xs font-bold text-slate-700"
-                    >
-                      {i === 0 ? 'Exact' : `₱${amt}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
-                <span className="text-xs font-semibold text-slate-600">Sukli (Change):</span>
-                <span className="text-lg font-black text-slate-900">
-                  ₱{Math.max(0, (parseFloat(cashTendered) || 0) - cartTotal).toFixed(2)}
-                </span>
-              </div>
-              <button
-                onClick={handleCompleteSale}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-2xl shadow-lg active:scale-95 transition"
-              >
-                Confirm & Print Receipt
-              </button>
-            </div>
-          </div>
+        {/* MODALS */}
+        {flavorPickerProduct && (
+          <FlavorPickerModal
+            product={flavorPickerProduct}
+            darkMode={darkMode}
+            onClose={() => setFlavorPickerProduct(null)}
+            onConfirmAdd={handleAddToCart}
+          />
         )}
 
-        {/* DIGITAL RECEIPT MODAL */}
-        {completedReceipt && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-sm rounded-3xl p-5 space-y-4">
-              <div className="text-center space-y-1">
-                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                  <Receipt className="w-6 h-6" />
-                </div>
-                <h3 className="font-black text-base text-slate-900">TindahanPOS Receipt</h3>
-                <p className="text-[11px] text-slate-400">
-                  {completedReceipt.id} · {new Date(completedReceipt.timestamp).toLocaleString('en-PH')}
-                </p>
-              </div>
-              <div className="border-y border-dashed border-slate-200 py-3 space-y-2 max-h-48 overflow-y-auto">
-                {completedReceipt.items.map((item, idx) => (
-                  <div key={idx} className="flex justify-between text-xs">
-                    <span className="text-slate-700">
-                      {item.qty}× {item.name}
-                    </span>
-                    <span className="font-bold text-slate-900">₱{(item.price * item.qty).toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between font-bold text-sm">
-                  <span>TOTAL</span>
-                  <span>₱{completedReceipt.total.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-slate-500">
-                  <span>Cash</span>
-                  <span>₱{completedReceipt.cashReceived.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-emerald-600 font-bold">
-                  <span>Sukli (Change)</span>
-                  <span>₱{completedReceipt.change.toFixed(2)}</span>
-                </div>
-              </div>
-              <button
-                onClick={() => setCompletedReceipt(null)}
-                className="w-full bg-slate-900 text-white font-bold py-3 rounded-2xl text-sm"
-              >
-                Done
-              </button>
-            </div>
-          </div>
+        {restockModalState && (
+          <RestockModal
+            product={restockModalState.product}
+            initialFlavor={restockModalState.flavor}
+            lowStockLimit={lowStockLimit}
+            darkMode={darkMode}
+            onClose={() => setRestockModalState(null)}
+            onConfirm={handleConfirmCustomRestock}
+          />
         )}
 
-        {/* ADD / EDIT PRODUCT MODAL */}
-        {productModal.open && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-4">
-            <form onSubmit={handleSaveProduct} className="bg-white w-full max-w-sm rounded-3xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-base text-slate-900">
-                  {productModal.mode === 'add' ? 'Register Product' : 'Edit Product'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFormScannerOpen(false);
-                    setProductModal({ open: false, mode: 'add', item: null });
-                  }}
-                  className="text-slate-400"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {formScannerOpen && (
-                <div className="rounded-2xl overflow-hidden bg-slate-900">
-                  <div id="form-qr-reader" className="w-full" />
-                </div>
-              )}
-
-              <div>
-                <label className="text-xs font-bold text-slate-600 block mb-1">Barcode / QR Code</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={formState.barcode}
-                    onChange={(e) => setFormState({ ...formState, barcode: e.target.value })}
-                    className="flex-1 bg-slate-100 rounded-xl px-3 py-2 text-xs font-mono outline-none"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setFormScannerOpen(!formScannerOpen)}
-                    className="bg-indigo-600 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1"
-                  >
-                    <Camera className="w-3.5 h-3.5" /> {formScannerOpen ? 'Stop' : 'Scan'}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-600 block mb-1">Product Name</label>
-                <input
-                  type="text"
-                  value={formState.name}
-                  onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                  placeholder="e.g. Lucky Me Pancit Canton"
-                  className="w-full bg-slate-100 rounded-xl px-3 py-2 text-xs outline-none"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs font-bold text-slate-600 block mb-1">Category</label>
-                  <select
-                    value={formState.category}
-                    onChange={(e) => setFormState({ ...formState, category: e.target.value })}
-                    className="w-full bg-slate-100 rounded-xl px-3 py-2 text-xs outline-none"
-                  >
-                    {CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-600 block mb-1">Stock Qty</label>
-                  <input
-                    type="number"
-                    value={formState.stock}
-                    onChange={(e) => setFormState({ ...formState, stock: e.target.value })}
-                    className="w-full bg-slate-100 rounded-xl px-3 py-2 text-xs outline-none"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs font-bold text-slate-600 block mb-1">Selling Price (₱)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formState.price}
-                    onChange={(e) => setFormState({ ...formState, price: e.target.value })}
-                    className="w-full bg-slate-100 rounded-xl px-3 py-2 text-xs outline-none"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-600 block mb-1">Capital Cost (₱)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formState.cost}
-                    onChange={(e) => setFormState({ ...formState, cost: e.target.value })}
-                    className="w-full bg-slate-100 rounded-xl px-3 py-2 text-xs outline-none"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-2xl text-sm shadow-md"
-              >
-                Save Product
-              </button>
-            </form>
-          </div>
+        {productFormState.open && (
+          <ProductFormModal
+            open={productFormState.open}
+            editingProduct={productFormState.editing}
+            prefillData={productFormState.prefill}
+            products={products}
+            lowStockLimit={lowStockLimit}
+            darkMode={darkMode}
+            onClose={() => setProductFormState({ open: false, editing: null, prefill: null })}
+            onSave={handleSaveProduct}
+          />
         )}
 
-        {/* QR & BARCODE LABEL MODAL */}
-        {qrModalProduct && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-xs rounded-3xl p-5 text-center space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-slate-400">PRODUCT QR & BARCODE</span>
-                <button onClick={() => setQrModalProduct(null)} className="text-slate-400">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <h3 className="font-bold text-sm text-slate-900">{qrModalProduct.name}</h3>
-              <div className="bg-slate-50 p-4 rounded-2xl flex flex-col items-center">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-                    qrModalProduct.barcode
-                  )}`}
-                  alt="Product QR"
-                  className="w-36 h-36 rounded-lg"
-                />
-                <span className="font-mono text-xs font-bold text-slate-700 mt-2">{qrModalProduct.barcode}</span>
-                <span className="text-emerald-600 font-black text-sm mt-0.5">₱{qrModalProduct.price.toFixed(2)}</span>
-              </div>
-              <button
-                onClick={() => {
-                  const target = qrModalProduct;
-                  setQrModalProduct(null);
-                  setActiveTab('scan');
-                  setScanMode('sell');
-                  handleBarcodeScanned(target.barcode);
-                }}
-                className="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5"
-              >
-                <Sparkles className="w-4 h-4" /> Simulate Scan to Basket
-              </button>
-            </div>
-          </div>
+        {labelProduct && (
+          <BarcodeLabelModal
+            product={labelProduct}
+            darkMode={darkMode}
+            onClose={() => setLabelProduct(null)}
+            onCopy={async (code) => {
+              const ok = await copyTextSafe(code);
+              showToast(ok ? `Copied ${code}` : 'Copy failed', ok ? 'success' : 'warn');
+            }}
+          />
+        )}
+
+        {showCheckoutModal && (
+          <CheckoutModal
+            open={showCheckoutModal}
+            cart={cart}
+            cartTotal={cartTotal}
+            checkoutMode={checkoutMode}
+            setCheckoutMode={setCheckoutMode}
+            cashTendered={cashTendered}
+            setCashTendered={setCashTendered}
+            utangCustomerName={utangCustomerName}
+            setUtangCustomerName={setUtangCustomerName}
+            utangDownpayment={utangDownpayment}
+            setUtangDownpayment={setUtangDownpayment}
+            utangDate={utangDate}
+            setUtangDate={setUtangDate}
+            utangNote={utangNote}
+            setUtangNote={setUtangNote}
+            recentCustomers={recentCustomers}
+            darkMode={darkMode}
+            onClose={() => setShowCheckoutModal(false)}
+            onConfirm={handleCompleteSale}
+          />
+        )}
+
+        <PinModal
+          mode={pinModalMode}
+          pinConfig={pinConfig}
+          darkMode={darkMode}
+          onClose={() => setPinModalMode(null)}
+          onSavePin={handleSavePinConfig}
+          onUnlockSuccess={handleUnlockSuccess}
+          onDisableSuccess={handleDisablePin}
+        />
+
+        {(completedReceipt || selectedReceipt) && (
+          <ReceiptModal
+            receipt={completedReceipt || selectedReceipt}
+            settings={settings}
+            darkMode={darkMode}
+            onClose={() => {
+              setCompletedReceipt(null);
+              setSelectedReceipt(null);
+            }}
+            onCopyText={handleCopyReceiptText}
+          />
+        )}
+
+        {paymentModalRecord && (
+          <UtangPaymentModal
+            record={paymentModalRecord}
+            darkMode={darkMode}
+            onClose={() => setPaymentModalRecord(null)}
+            onConfirmPayment={handleRecordUtangPayment}
+          />
+        )}
+
+        {showBackupPasteModal && (
+          <BackupTextModal
+            open={showBackupPasteModal}
+            darkMode={darkMode}
+            onClose={() => setShowBackupPasteModal(false)}
+            onRestore={applyBackupPayload}
+          />
+        )}
+
+        {confirmState && (
+          <ConfirmModal
+            config={confirmState}
+            darkMode={darkMode}
+            onCancel={() => setConfirmState(null)}
+            onConfirm={() => confirmState?.onConfirm?.()}
+          />
         )}
       </div>
     </div>

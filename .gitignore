@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+vendor/
+
+# Build outputs
+dist/
+build/
+
+# Environment variables (never commit real .env files)
+.env
+.env.*
+!.env.example
+
+# Android / Capacitor build artifacts & signing secrets
+*.apk
+*.aab
+*.jks
+*.keystore
+android/local.properties
+android/keystore.properties
+android/app/google-services.json
+android/.gradle/
+android/app/build/
+android/build/
+android/.idea/
+android/capacitor-cordova-android-plugins/build/
+
+# IDE & OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
