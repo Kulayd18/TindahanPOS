@@ -1841,6 +1841,11 @@ const deferredProductSearch = useDeferredValue(productSearch);
               setUtangFilter={setUtangFilter}
               subTextCls={subTextCls}
               utangFilter={utangFilter}
+
+              
+              overdueUtangCount={overdueUtangCount}
+              totalUnpaidPautang={totalUnpaidPautang}
+              unpaidUtangCount={unpaidUtangCount}
             />
           )}
 

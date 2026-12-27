@@ -13,6 +13,7 @@ export const HistoryTab = ({
   historySearch,
   historySubTab,
   inputCls,
+  overdueUtangCount = 0,
   requestDeleteSale,
   requestDeleteUtang,
   sales,
@@ -23,6 +24,8 @@ export const HistoryTab = ({
   setSelectedReceipt,
   setUtangFilter,
   subTextCls,
+  totalUnpaidPautang = 0,
+  unpaidUtangCount = 0,
   utangFilter,
 }) => (
   <div className="space-y-3">
