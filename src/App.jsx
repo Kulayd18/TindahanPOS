@@ -129,6 +129,23 @@ export default function TindahanPOSApp() {
   const [pinModalMode, setPinModalMode] = useState(null); // null | 'setup' | 'unlock' | 'disable'
   const [backupInfo, setBackupInfo] = useState(() => getLastBackupInfo());
 
+
+
+  const SCAN_INTERVAL_KEY = 'tindahanpos_scan_interval_ms';
+  const [scanIntervalMs, setScanIntervalMs] = useState(() => {
+    const saved = Number(localStorage.getItem(SCAN_INTERVAL_KEY));
+    return [1000, 1500, 2000].includes(saved) ? saved : 1500;
+  });
+  const scanIntervalMsRef = useRef(scanIntervalMs);
+  const lastScanTimeRef = useRef(0);
+
+  useEffect(() => {
+    scanIntervalMsRef.current = scanIntervalMs;
+    localStorage.setItem(SCAN_INTERVAL_KEY, String(scanIntervalMs));
+  }, [scanIntervalMs]);
+
+
+
   // True when PIN lock is disabled OR owner entered the PIN
   const isOwnerAllowed = !pinConfig.enabled || isOwnerUnlocked;
 
@@ -197,7 +214,7 @@ export default function TindahanPOSApp() {
       setTimeout(() => window.location.reload(), 800);
     } catch (err) {
       showToast(err?.message || 'Could not import backup file.', 'error');
-    }
+    } 
   };
 
 
@@ -522,6 +539,7 @@ export default function TindahanPOSApp() {
   // Process resolved barcode from camera or manual input
   const handleResolvedScanRef = useRef(null);
 
+
   const handleResolvedScan = useCallback(
     (rawCode, bypassCooldown = false) => {
       if (productFormOpenRef.current) return;
@@ -529,15 +547,11 @@ export default function TindahanPOSApp() {
       if (!cleaned) return;
       const now = Date.now();
 
-      // Instant Smart Anti-Bounce Cooldown:
-      // - Different barcode -> 0ms cooldown (scans immediately!)
-      // - Same barcode held in frame -> 900ms repeat guard (or instant reset after 200ms out of frame)
-      if (!bypassCooldown && lastScanRef.current.code === cleaned) {
-        lastScanRef.current.lastSeenTs = now;
-        if (now - lastScanRef.current.ts < 900) {
-          return;
-        }
+      // Configurable Scan Interval (1s / 1.5s / 2s from Settings)
+      if (!bypassCooldown && now - lastScanTimeRef.current < scanIntervalMsRef.current) {
+        return;
       }
+      lastScanTimeRef.current = now;
       lastScanRef.current = { code: cleaned, ts: now, lastSeenTs: now };
 
       const match =
@@ -1336,7 +1350,7 @@ export default function TindahanPOSApp() {
   const buildBackupPayload = () =>
     JSON.stringify({
       app: 'TindahanPOS',
-      version: '2.3',
+      version: '2.4.2',
       exportedAt: new Date().toISOString(),
       settings,
       products,
@@ -1880,6 +1894,10 @@ const deferredProductSearch = useDeferredValue(productSearch);
               onLockBantayMode={handleLockBantayMode}
               onExportBackupFile={handleExportBackupFile}
               onImportBackupFile={handleImportBackupFile}
+
+
+              scanIntervalMs={scanIntervalMs}
+              setScanIntervalMs={setScanIntervalMs}
             />
           )}
         </main>
