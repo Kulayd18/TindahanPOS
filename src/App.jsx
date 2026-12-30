@@ -1755,7 +1755,7 @@ const deferredProductSearch = useDeferredValue(productSearch);
                   {settings.storeName || 'TindahanPOS'}
                 </h1>
                 <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 shrink-0">
-                  v2.3
+                  v2.4.3
                 </span>
               </div>
               <p className={`text-[10px] font-semibold leading-none mt-0.5 truncate ${subTextCls}`}>

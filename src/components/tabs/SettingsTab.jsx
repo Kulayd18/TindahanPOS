@@ -6,10 +6,7 @@ export const SettingsTab = ({
   cardCls,
   darkMode,
   handleCopyBackupText,
-  handleExportJSON,
-  importFileRef,
   inputCls,
-  sales,
   setCart,
   setConfirmState,
   setDarkMode,
@@ -42,7 +39,7 @@ export const SettingsTab = ({
             Owner Controls & Safety
           </h2>
           <p className={`text-[11px] ${subTextCls}`}>
-            Optional Bantay PIN lock & offline JSON backup
+            Optional Bantay PIN lock
           </p>
         </div>
         {pinConfig?.enabled && (
@@ -58,65 +55,7 @@ export const SettingsTab = ({
         )}
       </div>
 
-      {/* 1. 7-Day Backup Reminder + One-Tap Export/Import */}
-      <div
-        className={`rounded-2xl border p-3 space-y-2.5 ${
-          backupInfo?.isOverdue
-            ? 'border-amber-500/40 bg-amber-500/10'
-            : 'border-emerald-500/30 bg-emerald-500/10'
-        }`}
-      >
-        <div>
-          <div className="text-xs font-black">
-            {backupInfo?.isOverdue ? '⚠ Backup Recommended' : '✓ Store Backup Up to Date'}
-          </div>
-          <div className="text-[11px] opacity-80">
-            Last backup: <strong>{backupInfo?.label || 'Never backed up'}</strong>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={onExportBackupFile}
-            className="rounded-xl bg-emerald-600 py-2 px-3 text-xs font-black text-white active:scale-95"
-          >
-            Export .JSON
-          </button>
-
-          {isOwnerAllowed ? (
-            <label
-              className={`cursor-pointer rounded-xl border py-2 px-3 text-center text-xs font-extrabold active:scale-95 ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-200'
-                  : 'bg-slate-100 border-slate-200 text-slate-800'
-              }`}
-            >
-              Import .JSON
-              <input
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onImportBackupFile(file);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-          ) : (
-            <button
-              type="button"
-              onClick={onRequestPinUnlock}
-              className="rounded-xl border border-amber-500/40 py-2 px-3 text-xs font-bold text-amber-500 active:scale-95"
-            >
-              🔒 Unlock to Import
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 2. Optional Owner PIN Toggle (OFF by default) */}
+      {/* Optional Owner PIN Toggle (OFF by default) */}
       <div className="flex items-center justify-between gap-3 pt-1">
         <div>
           <div className="text-xs font-black">Owner PIN Lock (Bantay Mode)</div>
@@ -297,14 +236,33 @@ export const SettingsTab = ({
       </button>
     </div>
 
-    {/* Offline Backup & Restore */}
-    <div className={`rounded-3xl border p-4 space-y-2.5 ${cardCls}`}>
-      <h2 className="text-xs font-black uppercase tracking-wider text-emerald-500">
-        Backup & Restore (Includes Utang)
-      </h2>
-      <p className={`text-[11px] leading-relaxed ${subTextCls}`}>
-        Save your store catalog, sales receipts, and Utang listahan to Google Keep, Messenger, or a local JSON file.
-      </p>
+    {/* Offline Backup & Restore (Single Unified Card) */}
+    <div className={`rounded-3xl border p-4 space-y-3 ${cardCls}`}>
+      <div>
+        <h2 className="text-xs font-black uppercase tracking-wider text-emerald-500">
+          Backup & Restore (Includes Utang)
+        </h2>
+        <p className={`text-[11px] leading-relaxed mt-1 ${subTextCls}`}>
+          Save your store catalog, sales receipts, and Utang listahan to Google Keep, Messenger, or a local JSON file.
+        </p>
+      </div>
+
+      {/* 7-Day Backup Status Banner */}
+      <div
+        className={`rounded-2xl border px-3 py-2.5 ${
+          backupInfo?.isOverdue
+            ? 'border-amber-500/40 bg-amber-500/10'
+            : 'border-emerald-500/30 bg-emerald-500/10'
+        }`}
+      >
+        <div className="text-xs font-black">
+          {backupInfo?.isOverdue ? '⚠ Backup Recommended' : '✓ Store Backup Up to Date'}
+        </div>
+        <div className="text-[11px] opacity-80">
+          Last backup: <strong>{backupInfo?.label || 'Never backed up'}</strong>
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -326,24 +284,40 @@ export const SettingsTab = ({
         </button>
         <button
           type="button"
-          onClick={handleExportJSON}
+          onClick={onExportBackupFile}
           className={`py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border active:scale-95 ${
             darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-800'
           }`}
         >
           <Download className="w-3.5 h-3.5" /> Export JSON
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            isOwnerAllowed ? importFileRef.current?.click() : onRequestPinUnlock?.()
-          }
-          className={`py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border active:scale-95 ${
-            darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-800'
-          }`}
-        >
-          <Upload className="w-3.5 h-3.5" /> {isOwnerAllowed ? 'Import JSON' : '🔒 Import'}
-        </button>
+        {isOwnerAllowed ? (
+          <label
+            className={`cursor-pointer py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border active:scale-95 ${
+              darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-800'
+            }`}
+          >
+            <Upload className="w-3.5 h-3.5" /> Import JSON
+            <input
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onImportBackupFile(file);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        ) : (
+          <button
+            type="button"
+            onClick={onRequestPinUnlock}
+            className="py-2.5 rounded-xl border border-amber-500/40 text-xs font-bold text-amber-500 flex items-center justify-center gap-1.5 active:scale-95"
+          >
+            🔒 Unlock to Import
+          </button>
+        )}
       </div>
     </div>
 
