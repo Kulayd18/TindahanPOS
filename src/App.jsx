@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue } from 'react';
+import { APP_VERSION } from './constants/index.js';
+import { App as CapacitorApp } from '@capacitor/app';
 import {
   ScanBarcode,
   Package,
@@ -123,6 +125,61 @@ export default function TindahanPOSApp() {
 
   // Navigation & Scanner Mode
   const [activeTab, setActiveTab] = useState('scan'); // 'scan' | 'products' | 'analytics' | 'history' | 'settings'
+  const tabHistoryRef = useRef([]);
+  const activeTabRef = useRef(activeTab);
+  const lastBackPressRef = useRef(0);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  const handleTabChange = (nextTab) => {
+    const currentTab = activeTabRef.current;
+    if (nextTab === currentTab) return;
+
+    tabHistoryRef.current = [...tabHistoryRef.current.slice(-19), currentTab];
+    handleTabSwitch(nextTab);
+  };
+
+  useEffect(() => {
+    let listenerHandle;
+    let active = true;
+
+    CapacitorApp.addListener('backButton', () => {
+      if (tabHistoryRef.current.length > 0) {
+        const prevTab = tabHistoryRef.current.pop();
+        setActiveTab(prevTab);
+        return;
+      }
+
+      if (activeTabRef.current !== 'scan') {
+        setActiveTab('scan');
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        CapacitorApp.exitApp();
+      } else {
+        lastBackPressRef.current = now;
+      }
+    }).then((handle) => {
+      if (active) {
+        listenerHandle = handle;
+      } else {
+        handle.remove();
+      }
+    });
+
+    return () => {
+      active = false;
+      listenerHandle?.remove();
+    };
+  }, []);
+
+
+
+
   const [pinConfig, setPinConfig] = useState(() => loadPinConfig());
   // Starts UNLOCKED if PIN is OFF; starts LOCKED (Bantay Mode) if PIN is ON
   const [isOwnerUnlocked, setIsOwnerUnlocked] = useState(() => !loadPinConfig().enabled);
@@ -1350,7 +1407,7 @@ export default function TindahanPOSApp() {
   const buildBackupPayload = () =>
     JSON.stringify({
       app: 'TindahanPOS',
-      version: '2.4.2',
+      version: '2.4.3',
       exportedAt: new Date().toISOString(),
       settings,
       products,
@@ -1921,7 +1978,7 @@ const deferredProductSearch = useDeferredValue(productSearch);
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => handleTabSwitch(tab.id)}
+                onClick={() => handleTabChange(tab.id)}
                 className={`relative py-1.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
                   active
                     ? darkMode
