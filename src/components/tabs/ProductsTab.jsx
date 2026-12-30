@@ -2,16 +2,36 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpDown,
+  Baby,
+  Beer,
+  Candy,
+  Cigarette,
+  Coffee,
+  Cookie,
+  CupSoda,
   Edit3,
+  Egg,
+  Flame,
   FolderOpen,
+  Heart,
   LayoutGrid,
   LayoutList,
   Package,
+  PawPrint,
+  Pencil,
+  Pill,
   Plus,
   QrCode,
   RefreshCw,
   Search,
+  Shapes,
+  ShoppingBasket,
+  Smartphone,
+  Snowflake,
+  Soup,
+  Sparkles,
   Trash2,
+  Utensils,
 } from 'lucide-react';
 import { CATEGORIES, LIST_CARD_PERF_STYLE } from '../../constants/index.js';
 import { formatPHP, formatQty, getQtyPresets } from '../../utils/format.js';
@@ -20,6 +40,77 @@ import { computeTotalStock, getEffectiveMinStock, getLowestStockFlavor } from '.
 const isAllCategory = (cat) => {
   const normalized = String(cat || '').trim().toLowerCase();
   return normalized === 'all' || normalized === 'all products';
+};
+
+const getCategoryVisual = (catName) => {
+  const n = String(catName || '').trim().toLowerCase();
+  const has = (regex) => regex.test(n);
+
+  if (isAllCategory(n)) {
+    return { Icon: Package, cls: 'bg-emerald-500/15 text-emerald-500' };
+  }
+  if (has(/\b(snack|snacks|chip|chips|biscuit|biscuits|cracker|crackers|junk|chichirya)\b/)) {
+    return { Icon: Cookie, cls: 'bg-amber-500/15 text-amber-500' };
+  }
+  if (has(/\b(drink|drinks|beverage|beverages|soda|softdrinks|juice|water|tea)\b/)) {
+    return { Icon: CupSoda, cls: 'bg-sky-500/15 text-sky-500' };
+  }
+  if (has(/\b(coffee|powder|powdered|sachet|choco|milo|creamer)\b/)) {
+    return { Icon: Coffee, cls: 'bg-orange-500/15 text-orange-500' };
+  }
+  if (has(/\b(noodle|noodles|canned|soup|instant|pasta|sardines|corned)\b/)) {
+    return { Icon: Soup, cls: 'bg-rose-500/15 text-rose-500' };
+  }
+  if (has(/\b(candy|candies|sweet|sweets|chocolate|chocolates|gum)\b/)) {
+    return { Icon: Candy, cls: 'bg-pink-500/15 text-pink-500' };
+  }
+  if (has(/\b(dairy|egg|eggs|bread|pandesal|bakery|cheese|butter|milk)\b/)) {
+    return { Icon: Egg, cls: 'bg-amber-400/15 text-amber-400' };
+  }
+  if (has(/\b(ice|frozen|cold|hotdog|tocino|meat|longganisa)\b/)) {
+    return { Icon: Snowflake, cls: 'bg-blue-500/15 text-blue-500' };
+  }
+  if (has(/\b(alcohol|beer|liquor|wine|gin|rum|brandy)\b/)) {
+    return { Icon: Beer, cls: 'bg-yellow-500/15 text-yellow-500' };
+  }
+  if (has(/\b(cigarette|cigarettes|tobacco|yosi|vape)\b/)) {
+    return { Icon: Cigarette, cls: 'bg-slate-500/15 text-slate-400' };
+  }
+  if (has(/\b(laundry|clean|cleaning|detergent|fabcon|bleach|dishwash|dishwashing)\b/)) {
+    return { Icon: Sparkles, cls: 'bg-cyan-500/15 text-cyan-500' };
+  }
+  if (has(/\b(personal|care|hygiene|beauty|shampoo|soap|lotion|deodorant|toothpaste|tissue|napkin|toiletries)\b/)) {
+    return { Icon: Heart, cls: 'bg-fuchsia-500/15 text-fuchsia-500' };
+  }
+  if (has(/\b(med|meds|medicine|medicines|vitamin|vitamins|health|first aid|paracetamol|pharmacy)\b/)) {
+    return { Icon: Pill, cls: 'bg-red-500/15 text-red-500' };
+  }
+  if (has(/\b(load|eload|e-load|ewallet|e-wallet|gcash|maya|bill|bills)\b/)) {
+    return { Icon: Smartphone, cls: 'bg-violet-500/15 text-violet-500' };
+  }
+  if (has(/\b(school|office|pen|pencil|paper|notebook|tape|battery|batteries|stationery)\b/)) {
+    return { Icon: Pencil, cls: 'bg-teal-500/15 text-teal-500' };
+  }
+  if (has(/\b(gas|lpg|charcoal|lighter|match|matches|bulb|hardware|candle)\b/)) {
+    return { Icon: Flame, cls: 'bg-orange-600/15 text-orange-600' };
+  }
+  if (has(/\b(baby|kids|diaper|diapers|wipe|wipes|infant|toddler)\b/)) {
+    return { Icon: Baby, cls: 'bg-purple-500/15 text-purple-500' };
+  }
+  if (has(/\b(pet|pets|dog|cat|feed|feeds|poultry)\b/)) {
+    return { Icon: PawPrint, cls: 'bg-green-500/15 text-green-500' };
+  }
+  if (has(/\b(condiment|condiments|cooking|rice|oil|seasoning|sauce|soy|vinegar|sugar|salt|spice|spices)\b/)) {
+    return { Icon: Utensils, cls: 'bg-lime-500/15 text-lime-500' };
+  }
+  if (has(/\b(grocery|groceries|essential|essentials|basic|staple|staples)\b/)) {
+    return { Icon: ShoppingBasket, cls: 'bg-teal-400/15 text-teal-500' };
+  }
+  if (has(/\b(other|others|misc|miscellaneous|general)\b/)) {
+    return { Icon: Shapes, cls: 'bg-indigo-500/15 text-indigo-500' };
+  }
+
+  return { Icon: FolderOpen, cls: 'bg-indigo-500/15 text-indigo-500' };
 };
 
 export const ProductsTab = ({
@@ -49,16 +140,40 @@ export const ProductsTab = ({
   const [showCategoryPicker, setShowCategoryPicker] = useState(true);
 
   const categoryCards = useMemo(() => {
-    const list = Array.isArray(CATEGORIES) && CATEGORIES.length > 0 ? CATEGORIES : ['All'];
-    return list.map((cat) => {
-      if (isAllCategory(cat)) {
-        return { name: cat, count: products.length };
+    const baseList = Array.isArray(CATEGORIES) && CATEGORIES.length > 0 ? [...CATEGORIES] : ['All'];
+    const seen = new Set(baseList.map((c) => String(c || '').trim().toLowerCase()));
+
+    // Keep any existing product categories that aren't in CATEGORIES yet
+    products.forEach((p) => {
+      const raw = String(p.category || '').trim();
+      if (raw && !seen.has(raw.toLowerCase())) {
+        seen.add(raw.toLowerCase());
+        baseList.push(raw);
       }
-      const count = products.filter(
-        (p) => String(p.category || '').trim().toLowerCase() === String(cat).trim().toLowerCase()
-      ).length;
-      return { name: cat, count };
     });
+
+    return baseList
+      .map((cat) => {
+        if (isAllCategory(cat)) {
+          return { name: cat, count: products.length };
+        }
+        const count = products.filter(
+          (p) => String(p.category || '').trim().toLowerCase() === String(cat).trim().toLowerCase()
+        ).length;
+        return { name: cat, count };
+      })
+      .sort((a, b) => {
+        // 1. Always keep "All" pinned first
+        if (isAllCategory(a.name)) return -1;
+        if (isAllCategory(b.name)) return 1;
+        // 2. Stocked categories above empty ones
+        const aHas = a.count > 0 ? 1 : 0;
+        const bHas = b.count > 0 ? 1 : 0;
+        if (aHas !== bHas) return bHas - aHas;
+        // 3. Most stocked first, then A–Z
+        if (b.count !== a.count) return b.count - a.count;
+        return a.name.localeCompare(b.name);
+      });
   }, [products]);
 
   const handleSelectCategory = (cat) => {
@@ -118,6 +233,8 @@ export const ProductsTab = ({
           <div className="grid grid-cols-2 gap-2.5">
             {categoryCards.map((cat) => {
               const hasItems = cat.count > 0;
+              const { Icon, cls } = getCategoryVisual(cat.name);
+
               return (
                 <button
                   key={cat.name}
@@ -129,20 +246,14 @@ export const ProductsTab = ({
                 >
                   <div
                     className={`w-9 h-9 rounded-2xl flex items-center justify-center mb-2 ${
-                      isAllCategory(cat.name)
-                        ? 'bg-emerald-500/15 text-emerald-500'
-                        : hasItems
-                        ? 'bg-indigo-500/15 text-indigo-500'
+                      hasItems || isAllCategory(cat.name)
+                        ? cls
                         : darkMode
                         ? 'bg-slate-800 text-slate-400'
                         : 'bg-slate-100 text-slate-400'
                     }`}
                   >
-                    {isAllCategory(cat.name) ? (
-                      <Package className="w-4 h-4" />
-                    ) : (
-                      <FolderOpen className="w-4 h-4" />
-                    )}
+                    <Icon className="w-4 h-4" />
                   </div>
                   <p className="text-xs font-black truncate">{cat.name}</p>
                   <p className={`text-[10px] font-semibold mt-0.5 ${subTextCls}`}>
