@@ -51,9 +51,9 @@ export const CheckoutModal = ({
       onClick={onClose}
     >
        <div
-        className={`animate-pos-slide-up w-full max-w-sm rounded-3xl ...`}
-        onClick={(e) => e.stopPropagation()}
-       > 
+          className={`animate-pos-slide-up w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-3xl border p-5 shadow-2xl space-y-4 ${cardCls}`}
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[10px] font-black uppercase tracking-wider text-emerald-500">

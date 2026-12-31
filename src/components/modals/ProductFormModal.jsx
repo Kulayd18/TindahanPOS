@@ -494,7 +494,7 @@ export const ProductFormModal = ({
       onClick={onClose}
     >
        <div
-          className={`animate-pos-slide-up w-full max-w-sm rounded-3xl ...`}
+          className={`animate-pos-slide-up w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-3xl border p-5 shadow-2xl space-y-4 ${cardCls}`}
           onClick={(e) => e.stopPropagation()}
         >
         <div className="flex items-start justify-between gap-2 sticky top-0 z-10 pb-2 -mx-1 px-1" style={{ background: 'inherit' }}>
