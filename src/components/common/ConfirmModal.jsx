@@ -14,16 +14,19 @@ export const ConfirmModal = ({ config, darkMode, onCancel, onConfirm }) => {
       className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onCancel}
     >
-      <div className={`animate-pos-pop w-full max-w-sm rounded-3xl ...`} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`animate-pos-pop w-full max-w-sm rounded-3xl border p-5 shadow-2xl space-y-4 ${cardCls}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start gap-3">
           <div
             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
               tone === 'danger'
-                ? 'bg-rose-500/15 text-rose-500'
-                : 'bg-emerald-500/15 text-emerald-500'
+                ? 'bg-rose-500/15 text-rose-500 animate-pos-shake'
+                : 'bg-emerald-500/15 text-emerald-500 animate-pos-badge'
             }`}
           >
-            <AlertTriangle className="w-5 h-5 animate-pos-shake" />
+            <AlertTriangle className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <h3 className="text-base font-extrabold">{title}</h3>
@@ -36,7 +39,7 @@ export const ConfirmModal = ({ config, darkMode, onCancel, onConfirm }) => {
           <button
             type="button"
             onClick={onCancel}
-            className={`py-2.5 rounded-xl text-xs font-bold transition-colors ${
+            className={`py-2.5 rounded-xl text-xs font-bold transition-colors active:scale-95 ${
               darkMode
                 ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -47,7 +50,7 @@ export const ConfirmModal = ({ config, darkMode, onCancel, onConfirm }) => {
           <button
             type="button"
             onClick={onConfirm}
-            className={`py-2.5 rounded-xl text-xs font-extrabold transition-colors ${btnCls}`}
+            className={`py-2.5 rounded-xl text-xs font-extrabold transition-colors active:scale-95 ${btnCls}`}
           >
             {confirmLabel}
           </button>
