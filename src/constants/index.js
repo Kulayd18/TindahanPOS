@@ -2,7 +2,7 @@ import { ENV } from '../config/env.js';
 
 const prefix = ENV.storagePrefix;
 
-export const APP_VERSION = '2.4.3';
+export const APP_VERSION = '2.4.4';
 export const GITHUB_REPO = 'kulayd18/TindahanPOS';
 
 export const STORAGE_KEYS = {

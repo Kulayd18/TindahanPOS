@@ -1705,15 +1705,15 @@ const deferredProductSearch = useDeferredValue(productSearch);
             <div
               key={toast.id || toast.message}
               className={`animate-pos-pop px-3.5 py-2.5 rounded-2xl shadow-xl text-xs font-extrabold flex items-center gap-2 border ${
-                toast.tone === 'warn'
+                toast.tone === 'warn' || toast.tone === 'error'
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
                   : 'bg-slate-900 text-white border-slate-700'
               }`}
             >
-              {toast.tone === 'warn' ? (
-                <AlertTriangle className="w-4 h-4 shrink-0" />
+              {toast.tone === 'warn' || toast.tone === 'error' ? (
+                <AlertTriangle className="w-4 h-4 shrink-0 animate-pos-shake" />
               ) : (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 animate-pos-badge" />
               )}
               <span className="truncate">{toast.message}</span>
             </div>

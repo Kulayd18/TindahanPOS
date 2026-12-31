@@ -220,7 +220,7 @@ export const HistoryTab = ({
                         <span
                           className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
                             isPaid
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              ? 'animate-pos-badge bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                               : overdue
                               ? 'bg-rose-500/15 text-rose-500'
                               : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
@@ -254,7 +254,7 @@ export const HistoryTab = ({
                     <div className="text-right shrink-0">
                       <p
                         className={`text-sm font-black ${
-                          isPaid ? 'text-emerald-500' : 'text-amber-500'
+                          isPaid ? 'animate-pos-badge text-emerald-500' : 'text-amber-500'
                         }`}
                       >
                         {isPaid ? 'PAID' : formatPHP(u.balance)}
@@ -316,6 +316,7 @@ export const HistoryTab = ({
                   <div className="grid grid-cols-4 gap-1.5 pt-0.5">
                     {!isPaid ? (
                       <button
+                        key="bayad"
                         type="button"
                         onClick={() => setPaymentModalRecord(u)}
                         className="py-1.5 rounded-xl bg-emerald-600 text-white text-[10px] font-extrabold flex items-center justify-center gap-1 active:scale-95"
@@ -324,9 +325,10 @@ export const HistoryTab = ({
                       </button>
                     ) : (
                       <button
+                        key="settled"
                         type="button"
                         disabled
-                        className="py-1.5 rounded-xl bg-emerald-500/15 text-emerald-500 text-[10px] font-extrabold flex items-center justify-center gap-1"
+                        className="animate-pos-badge py-1.5 rounded-xl bg-emerald-500/15 text-emerald-500 text-[10px] font-extrabold flex items-center justify-center gap-1"
                       >
                         <Check className="w-3 h-3" /> Settled
                       </button>

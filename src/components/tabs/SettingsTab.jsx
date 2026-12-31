@@ -376,7 +376,7 @@ export const SettingsTab = ({
     )}
 
     <p className={`text-center text-[10px] font-semibold pb-2 ${subTextCls}`}>
-      TindahanPOS v2.4.3 • 100% Offline-First Sari-Sari Store POS
+      TindahanPOS v2.4.4 • 100% Offline-First Sari-Sari Store POS
     </p>
   </div>
 );

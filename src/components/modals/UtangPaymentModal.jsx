@@ -37,10 +37,7 @@ export const UtangPaymentModal = ({ record, darkMode, onClose, onConfirmPayment 
       className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3"
       onClick={onClose}
     >
-      <div
-        className={`w-full max-w-sm rounded-3xl border p-5 shadow-2xl space-y-4 ${cardCls}`}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className={`animate-pos-slide-up w-full max-w-sm rounded-3xl ...`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[10px] font-black uppercase tracking-wider text-emerald-500">

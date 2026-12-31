@@ -14,14 +14,7 @@ export const ConfirmModal = ({ config, darkMode, onCancel, onConfirm }) => {
       className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onCancel}
     >
-      <div
-        className={`w-full max-w-sm rounded-3xl border p-5 shadow-2xl ${
-          darkMode
-            ? 'bg-slate-900 border-slate-800 text-slate-100'
-            : 'bg-white border-slate-200 text-slate-900'
-        }`}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className={`animate-pos-pop w-full max-w-sm rounded-3xl ...`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start gap-3">
           <div
             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
@@ -30,7 +23,7 @@ export const ConfirmModal = ({ config, darkMode, onCancel, onConfirm }) => {
                 : 'bg-emerald-500/15 text-emerald-500'
             }`}
           >
-            <AlertTriangle className="w-5 h-5" />
+            <AlertTriangle className="w-5 h-5 animate-pos-shake" />
           </div>
           <div className="min-w-0">
             <h3 className="text-base font-extrabold">{title}</h3>
