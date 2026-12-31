@@ -1,6 +1,6 @@
 import React from 'react';
-import { CheckCircle2, Copy, Receipt, X } from 'lucide-react';
-import { formatPHP, formatQty, getRecordUtangDate } from '../../utils/format.js';
+import { Copy } from 'lucide-react';
+import { formatPHP, getRecordUtangDate } from '../../utils/format.js';
 
 // ============================================================================
 // DIGITAL RECEIPT MODAL
@@ -18,7 +18,7 @@ export const ReceiptModal = ({ receipt, settings, darkMode, onClose, onCopyText 
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-3xl border p-5 shadow-2xl space-y-4 ${
+        className={`animate-pos-pop w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-3xl border p-5 shadow-2xl space-y-4 ${
           darkMode
             ? 'bg-slate-900 border-slate-800 text-slate-100'
             : 'bg-white border-slate-200 text-slate-900'
@@ -26,8 +26,18 @@ export const ReceiptModal = ({ receipt, settings, darkMode, onClose, onCopyText 
         onClick={(e) => e.stopPropagation()}
       >
         <div className="text-center space-y-1">
-          <div className="mx-auto w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mb-1">
-            <CheckCircle2 className="w-6 h-6" />
+          <div className="animate-pos-pop mx-auto w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mb-1">
+            <svg
+              className="w-7 h-7"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path className="pos-check-path" d="M5 13l4 4L19 7" />
+            </svg>
           </div>
           <h3 className="text-base font-black">{settings.storeName || 'TindahanPOS'}</h3>
           <p className={`text-[11px] font-semibold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -146,4 +156,3 @@ export const ReceiptModal = ({ receipt, settings, darkMode, onClose, onCopyText 
     </div>
   );
 };
-

@@ -1703,7 +1703,8 @@ const deferredProductSearch = useDeferredValue(productSearch);
         {toast && (
           <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-xs">
             <div
-              className={`px-3.5 py-2.5 rounded-2xl shadow-xl text-xs font-extrabold flex items-center gap-2 border ${
+              key={toast.id || toast.message}
+              className={`animate-pos-pop px-3.5 py-2.5 rounded-2xl shadow-xl text-xs font-extrabold flex items-center gap-2 border ${
                 toast.tone === 'warn'
                   ? 'bg-amber-500 text-slate-950 border-amber-400'
                   : 'bg-slate-900 text-white border-slate-700'
