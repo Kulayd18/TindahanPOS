@@ -1873,6 +1873,9 @@ const deferredProductSearch = useDeferredValue(productSearch);
 
           {activeTab === 'analytics' && (
             <AnalyticsTab
+              totalUnpaidPautang={totalUnpaidPautang}
+              unpaidUtangCount={unpaidUtangCount}
+              overdueUtangCount={overdueUtangCount}
               analyticsData={analyticsData}
               analyticsRange={analyticsRange}
               cardCls={cardCls}
@@ -1880,6 +1883,8 @@ const deferredProductSearch = useDeferredValue(productSearch);
               lowStockLimit={lowStockLimit}
               lowStockProducts={lowStockProducts}
               products={products}
+              sales={sales}
+              utangList={utangList}
               setActiveTab={setActiveTab}
               setAnalyticsRange={setAnalyticsRange}
               setHistorySubTab={setHistorySubTab}

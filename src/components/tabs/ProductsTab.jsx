@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -36,6 +36,9 @@ import {
 import { CATEGORIES, LIST_CARD_PERF_STYLE } from '../../constants/index.js';
 import { formatPHP, formatQty, getQtyPresets } from '../../utils/format.js';
 import { computeTotalStock, getEffectiveMinStock, getLowestStockFlavor } from '../../utils/product.js';
+import { Pagination } from '../common/Pagination.jsx';
+
+const PAGE_SIZE = 10;
 
 const isAllCategory = (cat) => {
   const normalized = String(cat || '').trim().toLowerCase();
@@ -138,6 +141,24 @@ export const ProductsTab = ({
   isOwnerAllowed = true,
 }) => {
   const [showCategoryPicker, setShowCategoryPicker] = useState(true);
+  const [page, setPage] = useState(1);
+
+  // Reset to page 1 on search, category change, sort change, or returning to categories
+  useEffect(() => {
+    setPage(1);
+  }, [productSearch, productCategory, productSort, showCategoryPicker]);
+
+  const maxPage = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const safePage = Math.min(page, maxPage);
+
+  const pagedProducts = useMemo(
+    () =>
+      filteredProducts.slice(
+        (safePage - 1) * PAGE_SIZE,
+        safePage * PAGE_SIZE
+      ),
+    [filteredProducts, safePage]
+  );
 
   const categoryCards = useMemo(() => {
     const baseList = Array.isArray(CATEGORIES) && CATEGORIES.length > 0 ? [...CATEGORIES] : ['All'];
@@ -335,7 +356,7 @@ export const ProductsTab = ({
             </div>
           ) : productViewMode === 'list' ? (
             <div className="space-y-2.5">
-              {filteredProducts.map((product) => {
+              {pagedProducts.map((product) => {
                 const totalStock = computeTotalStock(product);
                 const minL = getEffectiveMinStock(product, lowStockLimit);
                 const isLow = totalStock <= minL;
@@ -496,111 +517,129 @@ export const ProductsTab = ({
                   </div>
                 );
               })}
+
+              <Pagination
+                page={safePage}
+                totalItems={filteredProducts.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setPage}
+                darkMode={darkMode}
+              />
             </div>
           ) : (
             /* GRID VIEW */
-            <div className="grid grid-cols-2 gap-2.5">
-              {filteredProducts.map((product) => {
-                const totalStock = computeTotalStock(product);
-                const minL = getEffectiveMinStock(product, lowStockLimit);
-                const isLow = totalStock <= minL;
-                const flavors = product.flavors || ['Regular'];
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                {pagedProducts.map((product) => {
+                  const totalStock = computeTotalStock(product);
+                  const minL = getEffectiveMinStock(product, lowStockLimit);
+                  const isLow = totalStock <= minL;
+                  const flavors = product.flavors || ['Regular'];
 
-                return (
-                  <div
-                    key={product.id}
-                    style={LIST_CARD_PERF_STYLE}
-                    className={`rounded-2xl border p-2.5 flex flex-col justify-between gap-2 ${cardCls}`}
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span
-                          className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
-                            totalStock <= 0
-                              ? 'bg-rose-500/15 text-rose-500'
-                              : isLow
-                              ? 'bg-amber-500/15 text-amber-500'
-                              : 'bg-emerald-500/15 text-emerald-500'
-                          }`}
-                        >
-                          {totalStock} pcs
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setLabelProduct(product)}
-                          className={`p-1 rounded-lg ${
-                            darkMode
-                              ? 'bg-slate-800 text-slate-300'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          <QrCode className="w-3 h-3" />
-                        </button>
-                      </div>
-                      <h3 className="text-xs font-black leading-tight line-clamp-2">
-                        {product.name}
-                      </h3>
-                      <p className="text-sm font-black text-emerald-500">
-                        {formatPHP(product.price)}
-                      </p>
-
-                      {/* Per-flavor barcodes compact */}
-                      <div className="space-y-1 pt-0.5 max-h-24 overflow-y-auto">
-                        {flavors.map((fl) => (
-                          <div
-                            key={fl}
-                            className={`rounded-lg px-1.5 py-1 text-[9px] ${
-                              darkMode
-                                ? 'bg-slate-950/70'
-                                : 'bg-slate-50 border border-slate-100'
+                  return (
+                    <div
+                      key={product.id}
+                      style={LIST_CARD_PERF_STYLE}
+                      className={`rounded-2xl border p-2.5 flex flex-col justify-between gap-2 ${cardCls}`}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
+                              totalStock <= 0
+                                ? 'bg-rose-500/15 text-rose-500'
+                                : isLow
+                                ? 'bg-amber-500/15 text-amber-500'
+                                : 'bg-emerald-500/15 text-emerald-500'
                             }`}
                           >
-                            <div className="flex justify-between font-bold">
-                              <span className="truncate">{fl}</span>
-                              <span className="text-emerald-500 shrink-0 ml-1">
-                                {product.flavorStocks?.[fl] ?? 0}
-                              </span>
+                            {totalStock} pcs
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setLabelProduct(product)}
+                            className={`p-1 rounded-lg ${
+                              darkMode
+                                ? 'bg-slate-800 text-slate-300'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            <QrCode className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <h3 className="text-xs font-black leading-tight line-clamp-2">
+                          {product.name}
+                        </h3>
+                        <p className="text-sm font-black text-emerald-500">
+                          {formatPHP(product.price)}
+                        </p>
+
+                        {/* Per-flavor barcodes compact */}
+                        <div className="space-y-1 pt-0.5 max-h-24 overflow-y-auto">
+                          {flavors.map((fl) => (
+                            <div
+                              key={fl}
+                              className={`rounded-lg px-1.5 py-1 text-[9px] ${
+                                darkMode
+                                  ? 'bg-slate-950/70'
+                                  : 'bg-slate-50 border border-slate-100'
+                              }`}
+                            >
+                              <div className="flex justify-between font-bold">
+                                <span className="truncate">{fl}</span>
+                                <span className="text-emerald-500 shrink-0 ml-1">
+                                  {product.flavorStocks?.[fl] ?? 0}
+                                </span>
+                              </div>
+                              <p className={`font-mono text-[8px] truncate ${subTextCls}`}>
+                                {product.flavorBarcodes?.[fl] || 'no code'}
+                              </p>
                             </div>
-                            <p className={`font-mono text-[8px] truncate ${subTextCls}`}>
-                              {product.flavorBarcodes?.[fl] || 'no code'}
-                            </p>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRestockModalState({
+                              product,
+                              flavor: getLowestStockFlavor(product),
+                            })
+                          }
+                          className={`py-1.5 rounded-xl text-[10px] font-extrabold border ${
+                            darkMode
+                              ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
+                              : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                          }`}
+                        >
+                          Restock
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            flavors.length > 1 || getQtyPresets(product)
+                              ? setFlavorPickerProduct(product)
+                              : handleAddToCart(product, flavors[0], 1)
+                          }
+                          className="py-1.5 rounded-xl bg-emerald-600 text-white text-[10px] font-extrabold"
+                        >
+                          + Cart
+                        </button>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
 
-                    <div className="grid grid-cols-2 gap-1 pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRestockModalState({
-                            product,
-                            flavor: getLowestStockFlavor(product),
-                          })
-                        }
-                        className={`py-1.5 rounded-xl text-[10px] font-extrabold border ${
-                          darkMode
-                            ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
-                            : 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                        }`}
-                      >
-                        Restock
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          flavors.length > 1 || getQtyPresets(product)
-                            ? setFlavorPickerProduct(product)
-                            : handleAddToCart(product, flavors[0], 1)
-                        }
-                        className="py-1.5 rounded-xl bg-emerald-600 text-white text-[10px] font-extrabold"
-                      >
-                        + Cart
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+              <Pagination
+                page={safePage}
+                totalItems={filteredProducts.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setPage}
+                darkMode={darkMode}
+              />
             </div>
           )}
         </>
