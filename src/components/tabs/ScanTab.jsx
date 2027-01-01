@@ -1,6 +1,5 @@
 import React from 'react';
 import { Banknote, Camera, CameraOff, Flashlight, FlashlightOff, Minus, Plus, RefreshCw, ScanBarcode, ShoppingBasket, Trash2, X, ZoomIn } from 'lucide-react';
-import { UNREGISTERED_SAMPLES } from '../../constants/sampleData.js';
 import { nudgeCameraFocus } from '../../scanner/hybridScanner.js';
 import { formatPHP, formatQty, getLocalDateISO, getQtyPresets } from '../../utils/format.js';
 import { computeTotalStock, getLowestStockFlavor } from '../../utils/product.js';
@@ -216,31 +215,6 @@ export const ScanTab = ({
           Enter
         </button>
       </form>
-
-      {/* Quick Test Scan Chips */}
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-        <button
-          type="button"
-          onClick={() => handleResolvedScan(products[0]?.flavorBarcodes?.Chilimansi || '', true)}
-          className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 shrink-0 active:scale-95"
-        >
-          Test: Chilimansi
-        </button>
-        <button
-          type="button"
-          onClick={() => handleResolvedScan(products[0]?.flavorBarcodes?.Original || '', true)}
-          className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 shrink-0 active:scale-95"
-        >
-          Test: Original
-        </button>
-        <button
-          type="button"
-          onClick={() => handleResolvedScan(UNREGISTERED_SAMPLES[0].barcode, true)}
-          className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300 shrink-0 active:scale-95"
-        >
-          Test: New Item
-        </button>
-      </div>
     </div>
 
     {/* CHECKOUT MODE: CUSTOMER BASKET */}

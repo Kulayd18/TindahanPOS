@@ -1407,7 +1407,7 @@ export default function TindahanPOSApp() {
   const buildBackupPayload = () =>
     JSON.stringify({
       app: 'TindahanPOS',
-      version: '2.4.3',
+      version: '2.4.5',
       exportedAt: new Date().toISOString(),
       settings,
       products,
@@ -1756,7 +1756,7 @@ const deferredProductSearch = useDeferredValue(productSearch);
                   {settings.storeName || 'TindahanPOS'}
                 </h1>
                 <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 shrink-0">
-                  v2.4.3
+                  v2.4.5
                 </span>
               </div>
               <p className={`text-[10px] font-semibold leading-none mt-0.5 truncate ${subTextCls}`}>
@@ -2075,6 +2075,7 @@ const deferredProductSearch = useDeferredValue(productSearch);
             utangNote={utangNote}
             setUtangNote={setUtangNote}
             recentCustomers={recentCustomers}
+            utangList={utangList}
             darkMode={darkMode}
             onClose={() => setShowCheckoutModal(false)}
             onConfirm={handleCompleteSale}
