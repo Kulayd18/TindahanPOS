@@ -15,7 +15,11 @@ export const ConfirmModal = ({ config, darkMode, onCancel, onConfirm }) => {
       onClick={onCancel}
     >
       <div
-        className={`animate-pos-pop w-full max-w-sm rounded-3xl border p-5 shadow-2xl space-y-4 ${cardCls}`}
+        className={`animate-pos-pop w-full max-w-sm rounded-3xl border p-5 shadow-2xl space-y-4 ${
+          darkMode
+            ? 'bg-slate-900 border-slate-800 text-slate-100'
+            : 'bg-white border-slate-200 text-slate-900'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">

@@ -343,9 +343,7 @@ export const SettingsTab = ({
                 },
               })
             }
-            className={`py-2.5 rounded-xl text-[11px] font-extrabold border active:scale-95 ${
-              darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 text-slate-700'
-            }`}
+            className="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold shadow-sm transition-colors active:scale-95"
           >
             Reset Catalog
           </button>
@@ -367,7 +365,7 @@ export const SettingsTab = ({
                 },
               })
             }
-            className="py-2.5 rounded-xl text-[11px] font-extrabold bg-rose-500/15 border border-rose-500/30 text-rose-500 active:scale-95"
+            className="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold shadow-sm transition-colors active:scale-95"
           >
             Erase All Data
           </button>
